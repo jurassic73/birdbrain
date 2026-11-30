@@ -57,9 +57,10 @@ def test_visitor_queries_still_come_from_the_indexes(conn, add_visit):
         assert "INDEX visits_review" in plan[0], plan
 
 
-def test_db_leaves_other_out_only_for_a_visitor(conn, yard):
+def test_db_never_lists_other_as_a_visit(conn, yard):
     bird, cat = yard
-    assert db.latest_visit(conn)["id"] == cat and db.count_visits(conn) == 2  # the pipeline and the admin see all
+    assert db.latest_visit(conn)["id"] == bird and db.count_visits(conn) == 1  # the admin's gallery skips it too
+    assert db.latest_visit(conn, real_only=False)["id"] == cat  # the newest motion event of any kind
     with db.visitor_view():
         assert db.latest_visit(conn)["id"] == bird
         assert db.latest_visit(conn, real_only=False)["id"] == bird
@@ -70,7 +71,7 @@ def test_db_leaves_other_out_only_for_a_visitor(conn, yard):
         assert db.get_neighbors(conn, bird) == (None, None)
         assert [r["label"] for r in db.scoreboard(conn)] == ["Bushtit"] and db.scoreboard_total(conn) == 1
     assert not db.hiding_other()
-    assert db.get_neighbors(conn, bird) == (cat, None)
+    assert db.get_neighbors(conn, bird) == (None, None)
     assert db.is_admin_only(conn, cat) and not db.is_admin_only(conn, bird)
 
 

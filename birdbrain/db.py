@@ -228,7 +228,8 @@ REAL = f"({VISITOR} != 'none' OR (corrected_visitor IS NULL AND corrected_specie
 FALSE_TRIGGER = f"NOT {REAL}"
 # "Other": an animal Claude couldn't put in a visitor type (a cat, a person, a deer), or its placeholder when it
 # couldn't answer at all. The owner's correction wins, as everywhere. Every such visit waits in the review queue
-# (identify.Result) and is the admin's only, like a false trigger: visitors and the public mirror never see it.
+# (identify.Result) and is never shown as a visit, to the admin either (shown()): it lives on the Review tab until
+# the owner relabels it as an animal. Visitors and the public mirror never see it at all.
 OTHER = f"{VISITOR} = 'other'"
 NOT_OTHER = f"{VISITOR} != 'other'"
 # The real visits a visitor may see. REAL stays a term of its own (no brackets around the pair), so the visits_real
@@ -317,9 +318,9 @@ def _drop_changed_index(conn: sqlite3.Connection, sql: str) -> None:
 
 
 def shown() -> str:
-    """The real visits whoever is looking may see: REAL for the admin, PUBLIC (no "other") for a visitor, and for
-    both without the ones held for review (HELD)."""
-    return f"{PUBLIC if hiding_other() else REAL} AND {NOT_HELD}"
+    """The visits the gallery shows, to the admin and visitors alike: real ones (PUBLIC), never an "other" (it stays
+    on the Review tab until relabelled) and never one held for review (HELD)."""
+    return f"{PUBLIC} AND {NOT_HELD}"
 
 
 # The owner's review pool (the Review tab): everything still waiting for a look, as three lists that never share a

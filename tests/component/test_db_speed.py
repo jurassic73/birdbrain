@@ -67,15 +67,15 @@ def boundary(conn, add_visit, monkeypatch):
 
 def test_date_filters_are_inclusive_days(boundary):
     conn = boundary
-    assert db.count_visits(conn, date_from=DAY, date_to=DAY) == 5
+    assert db.count_visits(conn, date_from=DAY, date_to=DAY) == 4  # 12, an "other", is no visit
     assert db.count_visits(conn, date_from="2026-10-31", date_to="2026-10-31") == 1
     assert db.count_visits(conn, date_from="2026-10-01", date_to="2026-10-31") == 4
     assert db.count_visits(conn, date_to="2026-09-30") == 1
-    assert db.count_visits(conn, date_from="2026-11-01") == 5
+    assert db.count_visits(conn, date_from="2026-11-01") == 4
     assert db.count_visits(conn, date_from="2026-11-02") == 0
     assert db.count_visits(conn, false_triggers=True, date_from=DAY, date_to=DAY) == 2
     assert db.count_visits(conn, false_triggers=True, has_photo=True, unchecked=True) == 1
-    assert [r["id"] for r in db.list_visits(conn, date_from="2026-10-31", date_to=DAY)] == [13, 12, 10, 9, 8, 7]
+    assert [r["id"] for r in db.list_visits(conn, date_from="2026-10-31", date_to=DAY)] == [13, 10, 9, 8, 7]
     assert [r["id"] for r in db.list_visits(conn, review=True)] == [5, 10]
     assert [r["id"] for r in db.list_visits(conn, species="Song Sparrow", date_to="2026-10-31")] == [7, 4]
 
@@ -83,16 +83,15 @@ def test_date_filters_are_inclusive_days(boundary):
 def test_a_date_that_is_not_one_still_filters_rather_than_failing(boundary):
     """A hand-edited URL: no 500, and the same (odd) string compare as before."""
     assert db.count_visits(boundary, date_from="yesterday") == 0
-    assert db.count_visits(boundary, date_to="yesterday") == 10
+    assert db.count_visits(boundary, date_to="yesterday") == 9
     assert db.count_visits(boundary, date_from="2026-10", date_to="2026-11") == 4
 
 
 def test_today_summary_at_the_boundaries(boundary):
     s = db.today_summary(boundary)
-    assert (s["visits"], s["false_triggers"], s["review"], s["date"]) == (5, 2, 2, DAY)
+    assert (s["visits"], s["false_triggers"], s["review"], s["date"]) == (4, 2, 2, DAY)
     assert s["latest"]["id"] == 13 and s["last_motion"]["id"] == 14
-    assert [(c["label"], c["n"]) for c in s["critters"]] == [("Dark-eyed Junco", 2), ("Bushtit", 1), ("Other", 1),
-                                                             ("Squirrel", 1)]
+    assert [(c["label"], c["n"]) for c in s["critters"]] == [("Dark-eyed Junco", 2), ("Bushtit", 1), ("Squirrel", 1)]
 
 
 def test_scoreboard_at_the_boundaries(boundary):
@@ -100,17 +99,17 @@ def test_scoreboard_at_the_boundaries(boundary):
     rows = lambda *a: [(r["label"], r["n"]) for r in db.scoreboard(conn, *a)]
     assert sorted(rows("2026-10-31", "2026-10-31")) == [("Bushtit", 1), ("Song Sparrow", 1)]
     assert rows(None, "2026-10-31") == [("Bushtit", 3), ("Song Sparrow", 2), ("Dark-eyed Junco", 1)]
-    assert rows(DAY, None) == [("Dark-eyed Junco", 2), ("Bushtit", 1), ("Other", 1), ("Squirrel", 1)]
+    assert rows(DAY, None) == [("Dark-eyed Junco", 2), ("Bushtit", 1), ("Squirrel", 1)]
     assert rows("2026-10-01", "2026-10-03") == [("Song Sparrow", 1), ("Bushtit", 1)]
     assert db.scoreboard_total(conn, "2026-10-31", "2026-10-31") == 1
     assert db.scoreboard_total(conn, None, "2026-10-31") == 5
-    assert db.scoreboard_total(conn, DAY, None) == 5
-    assert db.scoreboard_total(conn) == 10
+    assert db.scoreboard_total(conn, DAY, None) == 4
+    assert db.scoreboard_total(conn) == 9
 
 
 def test_activity_at_the_boundaries(boundary):
     a = db.activity(boundary)
-    assert (a["visitors"], a["false_alarms"], a["empty_on_pi"], a["sent_to_claude"], a["would_keep"]) == (5, 4, 2, 7, 2)
+    assert (a["visitors"], a["false_alarms"], a["empty_on_pi"], a["sent_to_claude"], a["would_keep"]) == (4, 4, 2, 7, 2)
     assert a["claude_usd"] == pytest.approx(7 * 0.00015 + 0.009)
     b = db.activity(boundary, day="2026-10-31")
     assert (b["visitors"], b["false_alarms"], b["empty_on_pi"], b["sent_to_claude"], b["would_keep"]) == (1, 2, 1, 2, 0)
@@ -122,14 +121,14 @@ def test_weather_report_days_at_the_boundaries(boundary):
     r = db.weather_report(boundary, NOW)
     by_day = {d["day"]: d for d in r["days"]}
     assert [d["day"] for d in r["days"]][:2] == ["2026-09-30", "2026-10-01"] and r["days"][-1]["day"] == DAY
-    assert len(r["days"]) == 33 and r["max_visitors"] == 5 and r["first"] == datetime(2026, 9, 30, 23, 59, 59)
+    assert len(r["days"]) == 33 and r["max_visitors"] == 4 and r["first"] == datetime(2026, 9, 30, 23, 59, 59)
     pick = lambda day: (by_day[day]["visitors"], by_day[day]["species"], by_day[day]["false_alarms"])
     assert pick("2026-09-30") == (1, 1, 0)
     assert pick("2026-10-01") == (1, 1, 0)
     assert pick("2026-10-02") == (0, 0, 1)
     assert pick("2026-10-03") == (1, 1, 0)
     assert pick("2026-10-31") == (1, 2, 2)
-    assert pick(DAY) == (5, 3, 4)
+    assert pick(DAY) == (4, 3, 4)
     assert by_day[DAY]["top"] == [("Dark-eyed Junco", 2), ("Bushtit", 1), ("Squirrel", 1)]
     assert by_day["2026-10-31"]["top"] == [("Bushtit", 1), ("Song Sparrow", 1)]
     assert sorted(tuple(r) for r in db.seen_labels(boundary, "2026-10-31", DAY)) == [
@@ -151,12 +150,12 @@ def test_daily_hourly_and_month_counts_at_the_boundaries(boundary):
     conn = boundary
     daily = dict(db.daily_counts(conn))
     assert len(daily) == 30 and list(daily)[0] == "2026-10-03" and list(daily)[-1] == DAY
-    assert {d: n for d, n in daily.items() if n} == {"2026-10-03": 1, "2026-10-25": 1, "2026-10-31": 1, DAY: 5}
+    assert {d: n for d, n in daily.items() if n} == {"2026-10-03": 1, "2026-10-25": 1, "2026-10-31": 1, DAY: 4}
     assert db.daily_counts(conn, days=3, species="Dark-eyed Junco") == [("2026-10-30", 0), ("2026-10-31", 0), (DAY, 2)]
     assert db.daily_counts(conn, days=33)[0] == ("2026-09-30", 1)
     assert db.daily_counts(conn, days=2, species="Song Sparrow") == [("2026-10-31", 1), (DAY, 0)]
     hourly = db.hourly_counts(conn)
-    assert {h: n for h, n in enumerate(hourly) if n} == {0: 3, 1: 2, 2: 1, 8: 1, 9: 1, 23: 2}
+    assert {h: n for h, n in enumerate(hourly) if n} == {0: 3, 1: 2, 8: 1, 9: 1, 23: 2}
     assert {h: n for h, n in enumerate(db.hourly_counts(conn, false_triggers=True)) if n} == {0: 1, 1: 1, 12: 2}
     assert db.month_counts(conn, "Bushtit") == [0] * 9 + [3, 1, 0]
 

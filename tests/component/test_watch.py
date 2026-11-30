@@ -523,7 +523,7 @@ def test_claude_error_keeps_the_visit_for_review_without_touching_the_streak(pip
     w.busy.set()
     w._work(0.01, probe=False, trigger="rim")
     assert not w.busy.is_set()
-    visit = watch.db.latest_visit(conn)
+    visit = watch.db.latest_visit(conn, real_only=False)  # an "other" is in no gallery list, only under review
     assert (visit["visitor"], visit["species"], visit["needs_review"], visit["model"]) == ("other", None, 1, "claude-haiku-5-5")
     raw = watch.json.loads(visit["raw_json"])
     assert raw["calls"]["error"].startswith(type(error).__name__)

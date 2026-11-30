@@ -1,5 +1,6 @@
 """"Other" visits (an animal Claude couldn't put in a visitor type, or its placeholder when it couldn't answer):
-they always wait for review, come first in the review queue, and are the admin's only, like false triggers."""
+they always wait for review, come first in the review queue, and are never shown as a visit: the admin finds them
+on the Review tab only, and visitors not at all."""
 
 import re
 
@@ -38,14 +39,18 @@ def test_visitors_never_see_an_other_visit(client, yard, locked):
     assert "All time: 1 visit since " in client.get("/stats").text
 
 
-def test_the_admin_sees_other_visits_everywhere(client, yard, locked):
+def test_the_admin_finds_other_visits_only_under_review(client, conn, yard, locked):
     bird, cat = yard
+    conn.execute("UPDATE visits SET needs_review = 1 WHERE id = ?", (cat,))
+    conn.commit()
     assert client.post("/login", data={"password": "s3cret!"}, follow_redirects=False).status_code == 303
-    assert card_ids(client.get("/").text) == [cat, bird]
-    assert client.get("/api/latest-visit").json()["id"] == cat
-    assert client.get(f"/visit/{cat}").status_code == 200
-    assert f"/visit/{cat}" in client.get(f"/visit/{bird}").text
-    assert "All time: 2 visits since " in client.get("/stats").text
+    assert card_ids(client.get("/").text) == [bird]
+    assert client.get("/api/latest-visit").json()["id"] == bird
+    assert f"/visit/{cat}" not in client.get(f"/visit/{bird}").text  # no arrow to it from the gallery
+    assert "Domestic Cat" not in client.get("/species").text
+    assert "All time: 1 visit since " in client.get("/stats").text
+    assert card_ids(client.get("/review?only=review").text) == [cat]
+    assert client.get(f"/visit/{cat}?pool=review").status_code == 200  # the owner can still open and relabel it
 
 
 def test_the_admins_review_page_lists_the_other_visits(client, conn, add_visit, locked):
@@ -55,9 +60,9 @@ def test_the_admins_review_page_lists_the_other_visits(client, conn, add_visit, 
     assert card_ids(client.get("/review").text) == [cat, unsure]
 
 
-def test_no_password_means_everyone_sees_other_visits(client, yard):
+def test_no_password_means_everyone_may_open_an_other_visit_but_the_gallery_skips_it(client, yard):
     bird, cat = yard
-    assert client.get(f"/visit/{cat}").status_code == 200 and card_ids(client.get("/").text) == [cat, bird]
+    assert client.get(f"/visit/{cat}").status_code == 200 and card_ids(client.get("/").text) == [bird]
 
 
 def test_relabelled_to_an_animal_is_public_again_confirmed_other_stays_hidden(client, conn, yard, locked):
