@@ -38,6 +38,7 @@ PUBLIC_GETS = {
     "/live/latest.jpg", "/manifest.webmanifest", "/scoreboard", "/species", "/species-info/{name}",
     "/species-photo", "/species-search", "/species/{name}", "/species/{name}/cover-compare", "/species/{name}/more", "/stats",
     "/visit/{visit_id}", "/visits", "/visits/archive-more", "/visits/more", "/weather",
+    "/api/rarest-visitor", "/api/rarest-visitor/photo",  # the home dashboard tile, never on the mirror
     "/api/audience-counts",  # the Guests counts feed: a 404 on the Pi, and on the mirror without its secret token
 }
 
@@ -45,7 +46,7 @@ PUBLIC_GETS = {
 # What the public mirror serves (GET), by route template: the visitor's pages minus the admin's JSON. Everything
 # else there, every change included, is the same 404 as a page that doesn't exist (auth.MIRROR_ROUTES).
 MIRROR_GETS = PUBLIC_GETS - {"/api/photo-reminder", "/species-photo", "/species-search", "/species/{name}/cover-compare",
-                             "/api/audience-counts"}
+                             "/api/audience-counts", "/api/rarest-visitor", "/api/rarest-visitor/photo"}
 
 
 LOGIN_ROUTES = {"/login", "/logout", "/guest-login"}

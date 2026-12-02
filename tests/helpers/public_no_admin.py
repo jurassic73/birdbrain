@@ -30,6 +30,7 @@ ADMIN = {
     ("GET", "/species-photo"), ("POST", "/visit/{visit_id}/clear-correction"), ("POST", "/visit/{visit_id}/reviewed"),
     ("POST", "/visit/{visit_id}/unconfirm"), ("POST", "/visit/{visit_id}/keep"), ("POST", "/visit/{visit_id}/public"),
     ("POST", "/visit/{visit_id}/private"), ("POST", "/visit/{visit_id}/delete"),
+    ("GET", "/api/rarest-visitor"), ("GET", "/api/rarest-visitor/photo"),  # the home dashboard tile: home only
     ("GET", "/api/photo-reminder"), ("POST", "/species/{name}/photo"), ("GET", "/species/{name}/cover-compare"),
     ("POST", "/species-info/{name}/sound-broken"),
     # Review, False triggers, Claude's Notes and Lessons

@@ -1631,6 +1631,21 @@ def species_summary(
     return conn.execute(sql, args).fetchall()
 
 
+def species_visit_counts(conn: sqlite3.Connection) -> dict[str, int]:
+    """Visits ever per species, counted as species_summary counts them (other animals in a photo too)."""
+    where, args = _where()
+    return {r["label"]: r["visits"] for r in conn.execute(
+        f"SELECT label, COUNT(DISTINCT id) AS visits FROM ({_seen(where)}) WHERE {SPECIES_ONLY} GROUP BY label",
+        args * 2)}
+
+
+def shows_label(conn: sqlite3.Connection, visit_id: int, label: str) -> bool:
+    """Whether the gallery shows visit `visit_id` with `label` among its animals (main or another in the photo)."""
+    where = f"{shown()} AND id = ?"
+    return conn.execute(f"SELECT 1 FROM ({_seen(where)}) WHERE {SPECIES_ONLY} AND label = ? LIMIT 1",
+                        (visit_id, visit_id, label)).fetchone() is not None
+
+
 def species_order(conn: sqlite3.Connection, sort: str = "visits") -> list[str]:
     """Just the labels, in the order species_summary lists them (no photos), for the species page's swipe."""
     order = SPECIES_SORTS.get(sort, SPECIES_SORTS["visits"])

@@ -22,7 +22,7 @@ from starlette.routing import Match
 
 from ..hailo import stats as hailo_stats  # no OpenCV or HailoRT behind it: the card reads two SQLite files
 from . import auth, news, steps, viewer
-from .. import alert, audience, camera, circle_check, classifier, clips, clock, config, db, identify, images, lessons, mirror, names, outlook, pi_only, presence, privacy, refine, retention, species_info, weather, zones
+from .. import alert, audience, camera, circle_check, classifier, clips, clock, config, db, identify, images, lessons, mirror, names, outlook, pi_only, presence, privacy, rarest, refine, retention, species_info, weather, zones
 
 HERE = Path(__file__).parent
 log = logging.getLogger("birdbrain.web")
@@ -2607,6 +2607,22 @@ def latest_visit(request: Request, conn=Depends(get_conn)):
     any_id = db.newest_id(conn) if request.state.admin else newest["id"]
     # Nav bubble count: zero for visitors and the public mirror (nav_waiting checks both).
     return {**newest, "any_id": any_id, "waiting": nav_waiting(request)}
+
+
+@app.get("/api/rarest-visitor")
+def rarest_visitor(conn=Depends(get_conn)):
+    """Today's rarest visitor (fewest visits ever here), else yesterday's, for a home dashboard tile (rarest.py).
+    Paths in it are the site's own; Home Assistant puts the site address in front."""
+    return rarest.find(conn, clock.today())
+
+
+@app.get("/api/rarest-visitor/photo")
+def rarest_visitor_photo(visit: int, label: str, conn=Depends(get_conn)):
+    """The tile's photo: the visit cut out around that animal. The URL changes with the visit, so it may be cached."""
+    jpeg = rarest.photo(conn, visit, label)
+    if jpeg is None:
+        return not_found()
+    return Response(jpeg, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=3600"})
 
 
 # ---- Guests: the public mirror's anonymous counts (birdbrain/audience.py) ----
