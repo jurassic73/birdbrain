@@ -75,3 +75,15 @@ def test_a_stalled_stream_makes_a_choppy_clip():
 def test_a_recording_cut_short_or_with_no_picture_is_not_kept():
     assert clips.choppy([t for t in SMOOTH if t < 3], 5) == "the camera's stream gave only 3.0 s of the 5 s"
     assert clips.choppy([0.0], 5) == clips.choppy([], 5) == "the recording has no moving picture"
+
+
+def test_a_night_false_triggers_clip_waits_for_the_morning_review():
+    from datetime import datetime
+    at = datetime.fromisoformat
+    # Day: the minutes. Night: the next noon, whether the trigger came before or after midnight.
+    assert clips.false_deadline(at("2026-12-06T14:00:00"), False, 30, 12) == at("2026-12-06T14:30:00")
+    assert clips.false_deadline(at("2026-12-06T22:19:40"), True, 30, 12) == at("2026-12-07T12:00:00")
+    assert clips.false_deadline(at("2026-12-07T03:00:00"), True, 30, 12) == at("2026-12-07T12:00:00")
+    # Never sooner than the minutes (a "night" frame just before the hour), and 0 turns the night rule off.
+    assert clips.false_deadline(at("2026-12-07T11:50:00"), True, 30, 12) == at("2026-12-07T12:20:00")
+    assert clips.false_deadline(at("2026-12-06T22:19:40"), True, 30, 0) == at("2026-12-06T22:49:40")

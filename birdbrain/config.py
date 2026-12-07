@@ -194,6 +194,12 @@ if CLIP_DAYS < 0:
 CLIP_FALSE_MINUTES = int(_env("CLIP_FALSE_MINUTES", "30"))
 if CLIP_FALSE_MINUTES < 0:
     raise ValueError(f"CLIP_FALSE_MINUTES must be 0 or more, not {CLIP_FALSE_MINUTES!r}")
+# A night false trigger's clip is kept longer, until this hour (0 to 23 o'clock) after the trigger, so a raccoon
+# filed as nothing overnight still has its video at the morning review (never less than CLIP_FALSE_MINUTES).
+# 0 = off: night false triggers get the minutes too.
+CLIP_NIGHT_UNTIL = int(_env("CLIP_NIGHT_UNTIL", "12"))
+if not 0 <= CLIP_NIGHT_UNTIL <= 23:
+    raise ValueError(f"CLIP_NIGHT_UNTIL must be an hour from 0 to 23, not {CLIP_NIGHT_UNTIL!r}")
 CLIP_KEEP_PER_SPECIES = int(_env("CLIP_KEEP_PER_SPECIES", "20"))
 if CLIP_KEEP_PER_SPECIES < 0:
     raise ValueError(f"CLIP_KEEP_PER_SPECIES must be 0 or more, not {CLIP_KEEP_PER_SPECIES!r}")

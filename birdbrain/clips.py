@@ -264,18 +264,35 @@ def prune(conn: sqlite3.Connection, now: datetime | None = None, *, days: int | 
     return {"deleted": deleted, "orphans": orphans, "freed_bytes": freed}
 
 
+def false_deadline(captured_at: datetime, is_night: bool, minutes: int, night_until: int) -> datetime:
+    """When a false trigger's clip goes: `minutes` after the trigger, or for a night trigger (with night_until, an
+    hour) the first night_until o'clock after it, so the owner's morning review still finds the video. Never sooner
+    than the minutes."""
+    end = captured_at + timedelta(minutes=minutes)
+    if is_night and night_until:
+        morning = captured_at.replace(hour=night_until, minute=0, second=0, microsecond=0)
+        if morning <= captured_at:
+            morning += timedelta(days=1)
+        end = max(end, morning)
+    return end
+
+
 def prune_false(conn: sqlite3.Connection, now: datetime | None = None, *, minutes: int | None = None,
-                clips_dir: Path | None = None) -> int:
-    """Delete the clips of false triggers once they are `minutes` old (config.CLIP_FALSE_MINUTES): the watcher
-    keeps them that long in case the owner corrects the visit to a real animal. A visit corrected since is no
-    false trigger and keeps its clip under the ordinary rules; a starred one keeps it too. Returns how many went."""
+                night_until: int | None = None, clips_dir: Path | None = None) -> int:
+    """Delete the clips of false triggers once past their grace (false_deadline: config.CLIP_FALSE_MINUTES, or until
+    config.CLIP_NIGHT_UNTIL o'clock for a night one): the watcher keeps them that long in case the owner corrects
+    the visit to a real animal. A visit corrected since is no false trigger and keeps its clip under the ordinary
+    rules; a starred one keeps it too. Returns how many went."""
     minutes = config.CLIP_FALSE_MINUTES if minutes is None else minutes
+    night_until = config.CLIP_NIGHT_UNTIL if night_until is None else night_until
     now = now or datetime.now()
     cutoff = (now - timedelta(minutes=minutes)).isoformat(timespec="seconds")
-    rows = conn.execute(f"SELECT id, clip_path FROM visits WHERE clip_path IS NOT NULL AND {db.FALSE_TRIGGER} "
-                        "AND keep IS NOT 1 AND captured_at < ?", (cutoff,)).fetchall()
+    rows = conn.execute(f"SELECT id, clip_path, captured_at, is_night FROM visits WHERE clip_path IS NOT NULL "
+                        f"AND {db.FALSE_TRIGGER} AND keep IS NOT 1 AND captured_at < ?", (cutoff,)).fetchall()
     gone = 0
-    for vid, rel in rows:
+    for vid, rel, captured_at, is_night in rows:
+        if false_deadline(datetime.fromisoformat(captured_at), bool(is_night), minutes, night_until) > now:
+            continue
         with db.writing(conn):
             # Checked again under the write lock: a correction or star since the list was made keeps the clip.
             cur = conn.execute(f"UPDATE visits SET clip_path = NULL WHERE id = ? AND {db.FALSE_TRIGGER} "

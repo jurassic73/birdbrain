@@ -133,6 +133,17 @@ def test_a_false_triggers_clip_goes_after_its_grace_unless_corrected_or_starred(
     assert db.get_visit(conn, stale)["clip_path"] is None and conn.execute("SELECT COUNT(*) FROM visits").fetchone()[0] == 5
 
 
+def test_a_night_false_triggers_clip_stays_until_the_morning_hour(conn, add_visit):
+    """A raccoon filed as nothing at night is usually corrected the next morning (CLIP_NIGHT_UNTIL)."""
+    mins = 1 / 1440
+    false = dict(visitor="none", species="", model="bioclip-presence")
+    night = clip_visit(add_visit, conn, 1, 120 * mins, is_night=1, **false)
+    day = clip_visit(add_visit, conn, 2, 45 * mins, **false)
+    assert clips.prune_false(conn, FROZEN_NOW, minutes=30, night_until=13) == 1
+    assert with_clips(conn) == {night}
+    assert clips.prune_false(conn, FROZEN_NOW, minutes=30, night_until=0) == 1 and with_clips(conn) == set()
+
+
 def test_prune_deletes_old_clips_but_never_the_visit(conn, add_visit):
     old = clip_visit(add_visit, conn, 1, 30)
     new = clip_visit(add_visit, conn, 2, 3)

@@ -1019,11 +1019,11 @@ def prune_clips(conn: sqlite3.Connection, now: datetime | None = None) -> None:
 
 
 def _drop_false_clips(conn: sqlite3.Connection, now: datetime | None = None) -> None:
-    """On every check (ten minutes): false triggers' clips past their short grace (clips.prune_false). A failure
+    """On every check (ten minutes): false triggers' clips past their grace (clips.prune_false). A failure
     here never stops the photo budget's own work."""
     try:
         if config.CLIP_FALSE_MINUTES > 0 and (n := clips.prune_false(conn, now)):
-            log.info("clips: dropped %d of false triggers past %d minutes", n, config.CLIP_FALSE_MINUTES)
+            log.info("clips: dropped %d of false triggers past their grace", n)
     except Exception:
         log.exception("false-trigger clip pruning failed")
 
