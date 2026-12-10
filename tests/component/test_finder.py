@@ -194,6 +194,56 @@ def test_a_low_score_with_nothing_new_on_land_is_rain_and_claude_is_not_asked(fi
     assert [m["id"] for m in db.presence_report(conn)["missed"]] == [vid]
 
 
+def test_a_rain_probe_taken_for_rain_is_dropped_and_counted(finders, conn, monkeypatch):
+    finders["circle"], finders["boxes"], finders["animals"] = (None, MISS), [], 0
+    unsure(monkeypatch)
+    stored = lambda: conn.execute("SELECT COUNT(*) FROM visits").fetchone()[0]  # noqa: E731
+    before = stored()  # gate_yard's own labelled visits
+    assert watch.handle_event(probe=True) == watch.PROBE_EMPTY  # the backoff goes on as after an empty probe
+    assert not finders["asked"] and stored() == before
+    assert conn.execute("SELECT SUM(n) FROM counters WHERE name = 'probe_rain'").fetchone()[0] == 1
+    report = db.presence_report(conn)
+    assert (report["rain"], report["rain_probes"]) == (0, 1)
+    assert db.totals(conn)["empty_on_pi"] == 1  # kept on the Pi, like an empty probe
+
+
+@pytest.mark.parametrize("kind", [None, "ripples", "still"])
+def test_the_ripple_test_keeps_a_settled_false_trigger_out_of_review(finders, conn, monkeypatch, kind):
+    finders["circle"], finders["boxes"], finders["animals"] = (None, MISS), [], 0
+    unsure(monkeypatch)
+    seen = {"water": 0.004, "off_water": 0.0, "water_patch": 0.0, "light": 0.01, "kind": kind}
+    monkeypatch.setattr(watch.ripple, "check", lambda frames, ring, spots: seen)
+    assert watch.handle_event() == "none"
+    row = conn.execute("SELECT skip_review, notes, raw_json FROM visits ORDER BY id DESC").fetchone()
+    assert json.loads(row["raw_json"])["calls"]["ripple"] == seen
+    assert row["skip_review"] == (kind is not None)
+    assert ("ripple test saw" in row["notes"]) == (kind is not None)
+    assert db.pool_counts(conn)["false"] == (kind is None)
+    assert db.presence_report(conn)["ripple"] == (kind is not None)
+
+
+@pytest.mark.parametrize("why", ["failed", "switched off", "night", "ground"])
+def test_without_a_ripple_verdict_the_false_trigger_waits_for_review(finders, conn, monkeypatch, why):
+    finders["circle"], finders["boxes"], finders["animals"] = (None, MISS), [], 0
+    unsure(monkeypatch)
+    sure_ripples = {"water": 0.004, "off_water": 0.0, "water_patch": 0.0, "light": 0.01, "kind": "ripples"}
+
+    def check(frames, ring, spots):
+        if why == "failed":
+            raise RuntimeError("cv2 broke")
+        return sure_ripples
+    monkeypatch.setattr(watch.ripple, "check", check)
+    if why == "switched off":
+        monkeypatch.setattr(config, "RIPPLE_SKIP", False)
+    if why == "night":
+        monkeypatch.setattr(watch.presence, "check", lambda conn, e, view=None: {
+            "model": "bioclip-presence", "score": 0.0, "threshold": 0.02, "empty": True})
+        monkeypatch.setattr(watch, "is_night", lambda jpeg: True)
+    watch.handle_event(trigger="ground" if why == "ground" else "rim")
+    row = conn.execute("SELECT skip_review, raw_json FROM visits ORDER BY id DESC").fetchone()
+    assert row["skip_review"] == 0 and "ripple" not in json.loads(row["raw_json"])["calls"]
+
+
 @pytest.mark.parametrize("change", ["sure", "ground", "light", "shadow", "off"])
 def test_anything_short_of_that_still_goes_to_claude(finders, conn, monkeypatch, change):
     finders["circle"], finders["boxes"], finders["animals"] = (None, MISS), [], 0

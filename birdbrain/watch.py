@@ -25,7 +25,7 @@ import cv2  # noqa: E402  (must come after the capture options are set)
 import numpy as np  # noqa: E402
 
 from . import (alert, autocal, classifier, clips, config, db, finder, identify, images, motion_circle, pi_only,  # noqa: E402
-               presence, retention, species_info, stay, weather, zones)
+               presence, retention, ripple, species_info, stay, weather, zones)
 
 log = logging.getLogger("birdbrain.watch")
 
@@ -560,6 +560,19 @@ def rain_on_water(trigger: str, night: bool, check: dict | None, finding: dict |
                 and finder.nothing_on_land(finding))
 
 
+# What the ripple test saw, for the visit's notes (birdbrain.ripple's verdicts).
+RIPPLE_SAW = {ripple.RIPPLES: "only ripples on the water", ripple.STILL: "nothing moving"}
+
+
+def ripple_check(frames: list[bytes], z: zones.Zones) -> dict | None:
+    """The ripple test on the burst (birdbrain.ripple.check), fail-soft: None when it failed or couldn't measure."""
+    try:
+        return ripple.check(frames, z.ring, z.spots)
+    except Exception:
+        log.exception("the ripple test failed; the false trigger waits for Review as before")
+        return None
+
+
 PROBE_EMPTY = "probe-empty"  # a backoff probe the local animal check found empty in: not stored, no Claude call
 PROBE_UNCHECKED = "probe-unchecked"  # a probe with no verdict to filter it: not stored, no Claude call; the
                                      # backoff doubles as if there were no check
@@ -903,6 +916,13 @@ def _handle_burst(frames: list[bytes], captured_at: datetime, recording: clips.R
             else:
                 log.info("species gate: no finder found a patch for a tight look (%s); asking Claude",
                          finder.tried_text(finding))
+    if probe and rain:
+        # A rain-backoff probe taken for rain on the water is dropped like one the check found empty: a rain run
+        # stored one every COOLDOWN_NONE for the owner to confirm (154 on 2026-12-09; none of 196 was an animal).
+        log.info("probe (rim trigger): taken for rain on the water; discarded")
+        with db.session() as conn:
+            db.bump(conn, "probe_rain")
+        return PROBE_EMPTY
     # Pi only (birdbrain/pi_only.py): what the Pi alone would do with a frame that is headed for Claude. In shadow
     # mode the verdict is only stored beside Claude's answer (scored on Stats); "on" acts on it and Claude is not asked.
     solo = None
@@ -1001,6 +1021,17 @@ def _handle_burst(frames: list[bytes], captured_at: datetime, recording: clips.R
         result.raw["gate_crowd"] = {"species": crowd, "animals": animals}
     s = result.sighting
     false_trigger = s.visitor == "none"
+    skip_review = False
+    if false_trigger and trigger == "rim" and not night and result.raw.get("skipped_claude") and config.RIPPLE_SKIP:
+        # The Pi settled it as empty: the ripple test is a second, separate look (birdbrain.ripple), at what moved in
+        # the burst. When it sees only ripples, or nothing moving, the false trigger skips the Review list.
+        rippled = ripple_check(frames, z)
+        if rippled:
+            result.raw["ripple"] = rippled
+            skip_review = rippled["kind"] is not None
+            if skip_review:
+                s.notes = f"{s.notes} The ripple test saw {RIPPLE_SAW[rippled['kind']]}, so it skipped Review."
+                log.info("ripple test: %s %s; kept out of the Review list", rippled["kind"], rippled)
     max_edge, quality = None, 85
     if false_trigger:
         with db.session() as conn:
@@ -1046,6 +1077,7 @@ def _handle_burst(frames: list[bytes], captured_at: datetime, recording: clips.R
             escalated=int(result.escalated),
             needs_review=int(result.needs_review),
             is_night=int(night),
+            skip_review=int(skip_review),
             also=json.dumps(also) if also else None,
             raw_json=json.dumps({"answer": s.model_dump(), "calls": result.raw, "motion": motion,
                                  "trigger": trigger, "probe": probe, "frames": len(frames),

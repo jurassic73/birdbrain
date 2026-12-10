@@ -101,7 +101,8 @@
       <div><span class="big">{{ p.visitors }}</span> visitors</div>
       <div><span class="big {{ 'bad' if p.missed }}">{{ p.missed | length }}</span> it called empty</div>
       <div><span class="big">{{ p.would_skip }}/{{ p.empty }}</span> empty frames caught</div>
-      {% if p.rain %}<div data-tip="By day, on the rim: a low score and nothing new on land (rim, rocks or ground). Kept as false triggers; Claude isn't asked."><span class="big">{{ p.rain }}</span> taken for rain</div>{% endif %}
+      {% if p.rain or p.rain_probes %}<div data-tip="By day, on the rim: a low score and nothing new on land (rim, rocks or ground). Claude isn't asked. During a rain backoff these are dropped on the Pi ({{ p.rain_probes }}); the rest are kept as false triggers."><span class="big">{{ p.rain + p.rain_probes }}</span> taken for rain</div>{% endif %}
+      {% if p.ripple %}<div data-tip="False triggers the Pi settled as empty whose burst showed only ripples on the water, or nothing moving. Kept, but not in the Review list: see them under False triggers &gt; Show confirmed."><span class="big">{{ p.ripple }}</span> skipped Review (ripples)</div>{% endif %}
     </div>
     <p class="muted small">Last {{ p.days }} days.</p>
     {% endif %}

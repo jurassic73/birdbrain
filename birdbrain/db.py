@@ -188,7 +188,10 @@ ADDED_COLUMNS = {"corrected_visitor": "TEXT", "feedback": "TEXT", "marks": "TEXT
                  "clip_note": "TEXT",
                  # Held for review (hold_for_review): out of every list, count and the public mirror until the owner
                  # confirms or corrects it. Set when the visit's video came through choppy (birdbrain.clips.choppy).
-                 "held": "INTEGER NOT NULL DEFAULT 0"}
+                 "held": "INTEGER NOT NULL DEFAULT 0",
+                 # The ripple test (birdbrain.ripple) agreed with the Pi that a daytime rim photo was empty: only
+                 # ripples, or nothing moving, in its burst. Kept out of the Review list; still a false trigger.
+                 "skip_review": "INTEGER NOT NULL DEFAULT 0"}
 # The visit's photo files are there (false triggers past the storage limit lose them; see retention.prune).
 HAS_PHOTO = "photo_deleted_at IS NULL"
 # The photo itself is there, full size or thinned, not just the thumbnail: for checks that look at the frame.
@@ -226,6 +229,9 @@ VISITOR = "COALESCE(corrected_visitor, visitor)"
 # Older rows corrected before corrected_visitor existed only set corrected_species.
 REAL = f"({VISITOR} != 'none' OR (corrected_visitor IS NULL AND corrected_species IS NOT NULL))"
 FALSE_TRIGGER = f"NOT {REAL}"
+# The counters of rain-backoff probes dropped on the Pi, never stored (birdbrain.watch): the Pi animal check found
+# nothing (probe_empty), or the rain rule took the frame for rain on the water (probe_rain). As an SQL list.
+PROBE_COUNTERS = "('probe_empty', 'probe_rain')"
 # "Other": an animal Claude couldn't put in a visitor type (a cat, a person, a deer), or its placeholder when it
 # couldn't answer at all. The owner's correction wins, as everywhere. Every such visit waits in the review queue
 # (identify.Result) and is never shown as a visit, to the admin either (shown()): it lives on the Review tab until
@@ -338,7 +344,7 @@ def pool_terms() -> dict[str, str]:
         return dict.fromkeys(POOLS, "0")
     return {
         "review": "needs_review = 1",
-        "false": f"({FALSE_TRIGGER} AND {HAS_PHOTO} AND {UNCHECKED} AND needs_review = 0)",
+        "false": f"({FALSE_TRIGGER} AND {HAS_PHOTO} AND {UNCHECKED} AND needs_review = 0 AND skip_review = 0)",
         "visits": f"({shown()} AND {UNCHECKED} AND needs_review = 0)",
     }
 
@@ -577,7 +583,7 @@ def weather_report(conn: sqlite3.Connection, now: datetime | None = None) -> dic
         f"SELECT captured_at FROM visits WHERE {shown()} AND {days_where} ORDER BY captured_at", days_args)]
     false = {r[0]: r[1] for r in conn.execute(
         f"SELECT date(captured_at), COUNT(*) FROM visits WHERE {FALSE_TRIGGER} AND {days_where} GROUP BY 1", days_args)}
-    for d, n in conn.execute("SELECT day, SUM(n) FROM counters WHERE name = 'probe_empty' AND day BETWEEN ? AND ?"
+    for d, n in conn.execute(f"SELECT day, SUM(n) FROM counters WHERE name IN {PROBE_COUNTERS} AND day BETWEEN ? AND ?"
                              " GROUP BY day", (a, b)):
         false[d] = false.get(d, 0) + n
     species: dict[str, list[tuple[str, int]]] = {}
@@ -1749,7 +1755,7 @@ def activity(conn: sqlite3.Connection, day: str | None = None) -> dict:
         day_args * 3,
     ).fetchone()
     probes = conn.execute(
-        "SELECT COALESCE(SUM(n), 0) FROM counters WHERE name = 'probe_empty' AND day = ?", (day,)
+        f"SELECT COALESCE(SUM(n), 0) FROM counters WHERE name IN {PROBE_COUNTERS} AND day = ?", (day,)
     ).fetchone()[0]
     spend = 0.0
     for raw in conn.execute(f"SELECT raw_json FROM visits WHERE {day_where} AND model LIKE 'claude%'", day_args):
@@ -1821,7 +1827,7 @@ def _totals(conn: sqlite3.Connection, max_age: float) -> dict:
               ({_spend_sql('haiku')} + {_spend_sql('sonnet')}) / 1e6 AS claude_usd
             FROM visits"""
     ).fetchone()
-    probes = conn.execute("SELECT COALESCE(SUM(n), 0) FROM counters WHERE name = 'probe_empty'").fetchone()[0]
+    probes = conn.execute(f"SELECT COALESCE(SUM(n), 0) FROM counters WHERE name IN {PROBE_COUNTERS}").fetchone()[0]
     checks = owner_checks_spend(conn, max_age)
     distills = get_json(conn, DISTILL_SPEND) or {}
     n = lambda k: r[k] or 0
@@ -2299,22 +2305,26 @@ def presence_report(conn: sqlite3.Connection, days: int = 14) -> dict:
     against the final answer. skipped = Claude wasn't asked (gate mode); missed = it said empty but the owner
     (or, in shadow mode, Claude) found an animal; would_skip = empty frames it would have kept from Claude;
     rain = frames taken for rain on the water (watch.rain_on_water), which count as missed too when the owner found
-    an animal in one."""
+    an animal in one; rain_probes = rain-backoff probes taken for rain and dropped on the Pi (counter probe_rain, not
+    stored); ripple = false triggers the ripple test kept out of the Review list (skip_review)."""
     since = (clock.today() - timedelta(days=days - 1)).isoformat()
     rows = conn.execute(
         f"""SELECT id, {LABEL} AS label, {REAL} AS real, is_night, confirmed_at IS NOT NULL AS confirmed,
                    (corrected_visitor IS NOT NULL OR corrected_species IS NOT NULL) AS corrected,
                    json_extract(raw_json, '$.calls.presence.empty') AS empty,
                    json_extract(raw_json, '$.calls.skipped_claude') AS skipped, model,
-                   json_extract(raw_json, '$.calls.settled_by') = 'rain' AS rain
+                   json_extract(raw_json, '$.calls.settled_by') = 'rain' AS rain, skip_review
             FROM visits WHERE json_extract(raw_json, '$.calls.presence.score') IS NOT NULL AND captured_at >= ?
             ORDER BY id DESC""",
         (since,),
     ).fetchall()
     out = {"days": days, "frames": len(rows), "visitors": 0, "empty": 0, "skipped": 0, "would_skip": 0,
-           "unchecked": 0, "missed": [], "rain": 0}
+           "unchecked": 0, "missed": [], "rain": 0, "rain_probes": 0, "ripple": 0}
+    out["rain_probes"] = conn.execute("SELECT COALESCE(SUM(n), 0) FROM counters WHERE name = 'probe_rain' AND day >= ?",
+                                      (since,)).fetchone()[0]
     for r in rows:
         out["rain"] += bool(r["rain"])
+        out["ripple"] += bool(r["skip_review"])
         if r["real"]:
             out["visitors"] += 1
             if r["empty"] or r["rain"]:
