@@ -1016,7 +1016,7 @@ button.secondary { background: transparent; color: var(--accent); border-color: 
   margin-left: 6px; padding: 2px 7px; border-radius: 999px; background: var(--accent); color: var(--accent-text); }
 .choice input:checked + span .rec { background: var(--accent-text); color: var(--accent); }
 .advice { margin: 0; }
-.detector-stats { grid-template-columns: repeat(4, 1fr); max-width: 640px; margin: 12px 0 4px; }
+.detector-stats { grid-template-columns: repeat(5, 1fr); max-width: 800px; margin: 12px 0 4px; }
 .muted.small, p.small { font-size: .84rem; margin: 0; }
 @media (max-width: 600px) { .detector-stats { grid-template-columns: repeat(2, 1fr); } }
 
