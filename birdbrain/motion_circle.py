@@ -113,12 +113,12 @@ def _patches(mask: np.ndarray, allowed: np.ndarray) -> list[dict]:
     return sorted(out, key=lambda p: p["area"], reverse=True)
 
 
-def find(frame: np.ndarray, empty: np.ndarray, box, zone: np.ndarray | None = None,
-         water: np.ndarray | None = None, bathing: bool = True) -> tuple[dict | None, dict]:
-    """The circle around the biggest solid patch of change between `frame` and `empty` (both from gray()) near
-    the crop box `box` and touching `zone`, and what was seen (for the record). (None, info) when unsure.
-    bathing: with nothing found off the water, one compact patch on the open water counts (not for the ground)."""
-    W, H = WORK
+def _land_patches(frame: np.ndarray, empty: np.ndarray, box, zone: np.ndarray | None = None,
+                  water: np.ndarray | None = None) -> tuple[list[dict] | None, list[dict], dict, tuple]:
+    """The patches of change between `frame` and `empty` (both from gray()) off the open water, near the crop box
+    `box` and touching `zone`, biggest first and animal-sized (at most CIRCLE_MAX_R); the ones too big; what was
+    seen (for the record); and (the change mask, the water, the crop box, the search's origin) for find's water
+    fallback. Patches are None when so much changed that it was the light (info "why": "light")."""
     X0, Y0, X1, Y1 = _box(box, PAD)
     bx0, by0, bx1, by1 = _box(box)
     f = frame[Y0:Y1, X0:X1].astype(np.float32)
@@ -136,17 +136,36 @@ def find(frame: np.ndarray, empty: np.ndarray, box, zone: np.ndarray | None = No
     m = cv2.morphologyEx(m, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))   # speckle
     m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))  # knit a body
     info: dict = {"threshold": round(threshold, 1), "changed": round(float((m > 0).mean()), 3)}
-    if info["changed"] > LIGHT:
-        return None, {**info, "why": "light"}
     in_box = np.zeros(f.shape, bool)
     in_box[by0 - Y0:by1 - Y0, bx0 - X0:bx1 - X0] = True  # must reach into the crop box
+    rest = (m, wet, in_box, (X0, Y0))
+    if info["changed"] > LIGHT:
+        return None, [], {**info, "why": "light"}, rest
     allowed = in_box.copy()
     if zone is not None:
         near = cv2.dilate(zone, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * REACH + 1, 2 * REACH + 1)))
         allowed &= near[Y0:Y1, X0:X1] > 0
     patches = _patches(np.where(wet, 0, m).astype(np.uint8), allowed)
-    too_big = [p for p in patches if p["r"] / W > config.CIRCLE_MAX_R]
-    patches = [p for p in patches if p["r"] / W <= config.CIRCLE_MAX_R]
+    too_big = [p for p in patches if p["r"] / WORK[0] > config.CIRCLE_MAX_R]
+    return [p for p in patches if p["r"] / WORK[0] <= config.CIRCLE_MAX_R], too_big, info, rest
+
+
+def _circle(p: dict, origin: tuple[int, int]) -> dict:
+    """A patch as a circle in the form Claude's take (frame fractions, r of the width, "pi": True)."""
+    W, H = WORK
+    return {"x": round((p["cx"] + origin[0]) / W, 4), "y": round((p["cy"] + origin[1]) / H, 4),
+            "r": round(max(p["r"] / W, 0.01), 4), "pi": True}
+
+
+def find(frame: np.ndarray, empty: np.ndarray, box, zone: np.ndarray | None = None,
+         water: np.ndarray | None = None, bathing: bool = True) -> tuple[dict | None, dict]:
+    """The circle around the biggest solid patch of change between `frame` and `empty` (both from gray()) near
+    the crop box `box` and touching `zone`, and what was seen (for the record). (None, info) when unsure.
+    bathing: with nothing found off the water, one compact patch on the open water counts (not for the ground)."""
+    W, H = WORK
+    patches, too_big, info, (m, wet, in_box, origin) = _land_patches(frame, empty, box, zone, water)
+    if patches is None:
+        return None, info
     info["where"] = "land"
     if not patches and bathing and wet.any():  # a bird that hopped from the rim into the water
         on_water = [p for p in _patches(np.where(wet, m, 0).astype(np.uint8), in_box)
@@ -159,9 +178,46 @@ def find(frame: np.ndarray, empty: np.ndarray, box, zone: np.ndarray | None = No
     if len(patches) > 1 and patches[1]["area"] >= config.CIRCLE_AMBIGUOUS * best["area"]:
         return None, {**info, "why": "two alike", "patches": len(patches)}
     info.update(area=round(best["area"] / (W * H), 4), patches=len(patches))
-    circle = {"x": round((best["cx"] + X0) / W, 4), "y": round((best["cy"] + Y0) / H, 4),
-              "r": round(max(best["r"] / W, 0.01), 4), "pi": True}
-    return circle, info
+    return _circle(best, origin), info
+
+
+def candidates(jpegs: list[bytes], empty: np.ndarray | None, z: zone_store.Zones, trigger: str = "ground",
+               per_view: int = 2, stored: np.ndarray | None = None) -> list[tuple[int, dict]]:
+    """Every place an animal might be in a burst, for a search (watch.ground_search): for each frame, in the order
+    given (sharpest first), the biggest `per_view` patches of change against the empty scene at the trigger (the
+    motion detector's background, already blurred; None: skipped), then against `stored` (a plain gray view such
+    as best_empty's median of the nearest stored photos; None: skipped) and then against the burst's own median (an
+    animal that moves within the burst stands out of it; needs 3 frames). Unlike find, two patches of a similar
+    size are both kept: the search looks at each. [(frame index, circle)], a place seen once per frame. Never
+    raises (an empty list on any problem)."""
+    try:
+        grays = [decode(j) for j in jpegs]
+        ok = [g for g in grays if g is not None]
+        views = []
+        if empty is not None:
+            views.append(cv2.resize(empty, WORK, interpolation=cv2.INTER_AREA) if empty.shape[::-1] != WORK else empty)
+        if stored is not None:
+            views.append(gray(stored))
+        if len(ok) >= 3:
+            views.append(np.median(np.stack(ok), axis=0).astype(np.uint8))
+        zone, _ = masks(z, trigger)
+        crop = z.ground_crop if trigger == "ground" else z.crop
+        out, seen = [], set()
+        for i, g in enumerate(grays):
+            if g is None:
+                continue
+            for view in views:
+                patches, _, _, (_, _, _, origin) = _land_patches(g, view, crop, zone)
+                for p in (patches or [])[:per_view]:
+                    c = _circle(p, origin)
+                    key = (i, round(c["x"], 2), round(c["y"], 2))
+                    if key not in seen:
+                        seen.add(key)
+                        out.append((i, c))
+        return out
+    except Exception:
+        log.exception("looking for patches in the burst failed")
+        return []
 
 
 def circle_for(jpeg: bytes, empty: np.ndarray | None, z: zone_store.Zones, trigger: str | None,

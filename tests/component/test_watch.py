@@ -639,3 +639,72 @@ def test_a_killed_watchers_burst_folders_are_cleared_at_the_next_start(tmp_path,
         os.utime(folder, (now - age,) * 2)
     assert watch.clear_stale_bursts(now) == 1
     assert not old.exists() and running.exists() and other.exists()
+
+
+@pytest.fixture
+def ground_search(pipeline, monkeypatch):
+    """A daytime ground trigger in gate mode, Claude switched off, the Pi animal check calling it empty: the
+    burst search's places and BioCLIP 2's looks faked. Returns (conn, asked, looks, set_guesses)."""
+    conn, asked, set_detector = pipeline
+    set_detector(False)
+    frames = [cv2.imencode(".jpg", frame() + i)[1].tobytes() for i in range(3)]  # three distinct frames
+    monkeypatch.setattr(watch, "capture_burst", lambda: frames)
+    monkeypatch.setattr(watch, "presence_mode", lambda: "gate")
+    monkeypatch.setattr(watch, "pi_only_mode", lambda: "on")
+    monkeypatch.setattr(watch, "is_night", lambda jpeg: False)
+    monkeypatch.setattr(watch.db, "settled_species", lambda conn: {"Eastern Gray Squirrel": "squirrel"})
+    places = [(0, {"x": 0.2, "y": 0.7, "r": 0.03, "pi": True}), (2, {"x": 0.6, "y": 0.8, "r": 0.03, "pi": True})]
+    monkeypatch.setattr(watch.motion_circle, "candidates", lambda jpegs, empty, z, trigger, stored=None: places)
+    looks, guesses = [], []
+
+    def run(jpeg, circle, box, night):
+        looks.append((frames.index(jpeg), circle["x"]))
+        name, score = guesses[len(looks) - 1]
+        return {"model": "bioclip-2", "crop": "circle", "night": night, "local_share": 1.0,
+                "top": [{"name": name, "scientific": "", "score": score}]}
+
+    monkeypatch.setattr(watch.classifier, "run", run)
+    return conn, asked, looks, guesses.extend
+
+
+def test_the_ground_search_names_a_squirrel_the_animal_check_missed(ground_search):
+    conn, asked, looks, set_guesses = ground_search
+    set_guesses([("Varied Thrush", 0.3), ("Eastern Gray Squirrel", 0.98)])
+    assert watch.handle_event(trigger="ground") == "squirrel"
+    assert asked == [] and looks == [(0, 0.2), (2, 0.6)]  # stops at the look that named it
+    visit = watch.db.latest_visit(conn)
+    raw = watch.json.loads(visit["raw_json"])
+    assert (visit["species"], raw["calls"]["settled_by"]) == ("Eastern Gray Squirrel", "classifier")
+    assert raw["calls"]["circle"]["x"] == 0.6 and raw["calls"]["classifier"]["finder"] == "search"
+    assert raw["calls"]["ground_search"]["named"] and raw["calls"]["ground_search"]["frame"] == 2
+    assert raw["calls"]["presence"]["empty"]  # the check's own verdict is kept as it was
+    assert "searching the whole burst" in visit["notes"]
+
+
+def test_the_ground_search_files_it_when_nothing_is_named(ground_search):
+    conn, asked, looks, set_guesses = ground_search
+    set_guesses([("Varied Thrush", 0.6), ("Eastern Gray Squirrel", 0.5)])  # under the bar
+    assert watch.handle_event(trigger="ground") == "none"
+    raw = watch.json.loads(watch.db.latest_visit(conn, real_only=False)["raw_json"])["calls"]
+    assert asked == [] and len(looks) == 2 and not raw["ground_search"]["named"]
+    assert raw["classifier_tight"]["top"][0]["name"] == "Varied Thrush" and raw["classifier_tight"]["why"] == "score"
+
+
+def test_the_ground_search_keeps_a_probe_it_named(ground_search):
+    conn, asked, looks, set_guesses = ground_search
+    set_guesses([("Eastern Gray Squirrel", 0.95)])
+    assert watch.handle_event(probe=True, trigger="ground") == "squirrel"
+    set_guesses([("Varied Thrush", 0.3), ("Varied Thrush", 0.3)])
+    assert watch.handle_event(probe=True, trigger="ground") == watch.PROBE_EMPTY
+
+
+def test_the_ground_search_skips_the_night_the_bath_and_a_zero_limit(ground_search, monkeypatch):
+    conn, asked, looks, set_guesses = ground_search
+    set_guesses([("Eastern Gray Squirrel", 0.99)] * 3)
+    assert watch.handle_event(trigger="rim") == "none"
+    monkeypatch.setattr(watch.config, "GROUND_SEARCH_LOOKS", 0)
+    assert watch.handle_event(trigger="ground") == "none"
+    monkeypatch.setattr(watch.config, "GROUND_SEARCH_LOOKS", 8)
+    monkeypatch.setattr(watch, "is_night", lambda jpeg: True)
+    assert watch.handle_event(trigger="ground") == "none"
+    assert looks == [] and asked == []

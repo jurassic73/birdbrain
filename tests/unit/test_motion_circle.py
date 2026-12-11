@@ -80,3 +80,35 @@ def test_fails_soft(monkeypatch):
     monkeypatch.setattr(mc, "find", lambda *a: 1 / 0)
     c, info = circle(animal(empty, RIM_TOP), empty)
     assert c is None and info["why"] == "error"
+
+
+def _background(empty: np.ndarray) -> np.ndarray:
+    """The motion detector's background for a scene: substream-sized, gray and blurred."""
+    return cv2.GaussianBlur(cv2.resize(empty, mc.WORK, interpolation=cv2.INTER_AREA), (21, 21), 0)
+
+
+def test_the_burst_search_keeps_both_of_two_patches_of_a_size():
+    """find gives up on two patches of a similar size ("two alike"); the ground search looks at each of them."""
+    empty = scene()
+    a, b = (0.3, 0.8), (0.7, 0.8)
+    two = animal(animal(empty, a), b)
+    places = mc.candidates([jpeg(two)], _background(empty), ZONES, "ground")
+    assert [i for i, _ in places] == [0, 0]
+    assert sorted((round(c["x"], 1), round(c["y"], 1)) for _, c in places) == [a, b]
+    assert all(set(c) == {"x", "y", "r", "pi"} for _, c in places)
+    # A plain stored view (the median of nearby photos) serves the same, without the watcher's background.
+    assert len(mc.candidates([jpeg(two)], None, ZONES, "ground", stored=empty)) == 2
+
+
+def test_the_burst_search_finds_a_mover_against_the_bursts_own_median():
+    """With no empty scene (None), an animal that moves within the burst stands out of the burst's median."""
+    empty = scene()
+    spots = [(0.25, 0.8), (0.5, 0.85), (0.75, 0.8)]
+    places = mc.candidates([jpeg(animal(empty, at)) for at in spots], None, ZONES, "ground", per_view=1)
+    assert [i for i, _ in places] == [0, 1, 2]
+    assert all(near(c, at) for (_, c), at in zip(places, spots))
+
+
+def test_the_burst_search_fails_soft():
+    assert mc.candidates([b"not a jpeg"], None, ZONES, "ground") == []
+    assert mc.candidates([], _background(scene()), ZONES, "ground") == []

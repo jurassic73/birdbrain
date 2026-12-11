@@ -1039,7 +1039,7 @@ CIRCLE_WHY = {"nothing": "no clear patch of change near the zone that fired",
               "error": "something went wrong"}
 # The finders that point at the animal for the tight look (birdbrain/finder.py), in words, and why each found nothing.
 FINDER_WORDS = {"motion": "the Motion detector", "blob": "the crowd counter's outline",
-                "yolox": "a small object detector (YOLOX-tiny)"}
+                "yolox": "a small object detector (YOLOX-tiny)", "search": "the ground search (every burst frame)"}
 FINDER_WHY = {"motion": CIRCLE_WHY,
               "blob": {"no count": "the crowd counter couldn't count (the light changed, or there was no empty scene to compare with yet)", "no box": "the crowd counter outlined no animal",
                        "several": "the crowd counter outlined several animals",

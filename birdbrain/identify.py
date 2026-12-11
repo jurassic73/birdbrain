@@ -409,7 +409,8 @@ def settled_by_presence(check: dict, det: dict | None, rain: float | None = None
 # What the tight look's square was drawn around, by the finder that pointed at it (birdbrain/finder.py); the
 # Motion detector's wording is also the one for visits from before the chain.
 TIGHT_WHERE = {"motion": "around the patch that moved", "blob": "around the crowd counter's outline",
-               "yolox": "around the box a small object detector drew"}
+               "yolox": "around the box a small object detector drew",
+               "search": "around a patch that moved, found by searching the whole burst"}
 
 
 def settled_by_classifier(guess: dict, pick: tuple[str, str], check: dict | None) -> Result:

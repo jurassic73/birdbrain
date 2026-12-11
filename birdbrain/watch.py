@@ -340,7 +340,8 @@ class MotionDetector:
         if empty is None:
             return None
         water = water_mask(empty.shape, self.ring, self.spots) if self.ring else None
-        return Scene(empty, self.stay_mask(empty.shape), water, self.empty_scene_color())
+        ground = None if self.ground_bg is None else cv2.convertScaleAbs(self.ground_bg)
+        return Scene(empty, self.stay_mask(empty.shape), water, self.empty_scene_color(), ground)
 
 
 class Scene(NamedTuple):
@@ -350,6 +351,9 @@ class Scene(NamedTuple):
     mask: np.ndarray
     water: np.ndarray | None
     empty_color: np.ndarray | None = None
+    # The ground zone's own slower background (GROUND_BG_RATE): a critter that triggered the ground has faded into it
+    # far less than into the 5%/frame one, so the ground search compares against this one first.
+    ground_empty: np.ndarray | None = None
 
 
 def count_animals(scene: Scene | None, jpeg: bytes, crop, detail: list | None = None) -> int | None:
@@ -736,6 +740,58 @@ def animal_check(frames: list[bytes], ranked: list[bytes], z, trigger: str = "ri
     return emb2, {**check2, "frames": scores, "frame": "last"}, ranked
 
 
+def ground_search(ranked: list[bytes], scene: Scene | None, z, crop, settled: dict[str, str],
+                  captured_at: str | None = None) -> dict | None:
+    """A daytime ground trigger the Pi animal check called empty, searched before it is filed. Its view of the ground
+    is the whole yard squeezed into one square, where a squirrel is a speck (it scored the squirrels of 2026-12-10
+    0.0000), while BioCLIP 2's tight look at the right spot names them. So the patches of change in every burst frame
+    (motion_circle.candidates: against the ground's background at the trigger, the median of the nearest stored
+    photos (motion_circle.best_empty, when `captured_at` is given) and the burst's own median, the two biggest of
+    each, sharpest frame first) get a tight look each, up to GROUND_SEARCH_LOOKS, until one names a
+    species settled here at the bar Pi only names at (PI_ONLY_MIN_SCORE): Claude is not asked about a frame the
+    check called empty, so this is that frame's only look.
+
+    Replayed on 2026-12-11 on the 81 daytime ground triggers since 2026-11-05 with a photo left (65 animals, 16
+    empty): named 41 animals, among them 6 of the 10 the check had filed as empty, and no empty frame (the highest
+    an empty one scored was 0.69). Not at night: on infrared BioCLIP 2 called rain glinting in front of the lens an
+    opossum (0.97). Returns {"pick", "guess", "circle", "frame" (index into `ranked`), "record"} when something was
+    looked at (pick None when nothing named it), else None. Never raises."""
+    if config.GROUND_SEARCH_LOOKS <= 0:
+        return None
+    start = time.perf_counter()
+    try:
+        live = None if scene is None else scene.ground_empty if scene.ground_empty is not None else scene.empty
+        stored = None
+        if captured_at:
+            with db.session() as conn:
+                stored, _ = motion_circle.best_empty(conn, -1, captured_at, False, z)
+        places = motion_circle.candidates(ranked, live, z, "ground", stored=stored)
+    except Exception:
+        log.exception("the ground search failed; filed as the Pi animal check said")
+        return None
+    looks, best = 0, None
+    for frame, circle in places[:config.GROUND_SEARCH_LOOKS]:
+        guess = classifier.run(ranked[frame], circle, crop, False)
+        looks += 1
+        if not guess or not guess.get("top"):
+            continue
+        guess = {**guess, "crop": classifier.TIGHT_CROP, "finder": "search"}
+        pick = classifier.gate_pick(guess, settled, False, view="tight", bar=config.PI_ONLY_MIN_SCORE)
+        if pick or best is None or guess["top"][0]["score"] > best["guess"]["top"][0]["score"]:
+            best = {"pick": pick, "guess": guess, "circle": circle, "frame": frame}
+        if pick:
+            break
+    record = {"places": len(places), "looks": looks, "named": bool(best and best["pick"]),
+              "frame": best["frame"] if best else None, "seconds": round(time.perf_counter() - start, 2)}
+    if best is None:
+        log.info("ground search: %d places in the burst, nothing to look at", len(places))
+        return {"pick": None, "guess": None, "circle": None, "frame": None, "record": record} if places else None
+    top = best["guess"]["top"][0]
+    log.info("ground search: %d looks at %d places; %s %s (%.2f) on frame %d", looks, len(places),
+             "named" if best["pick"] else "best guess", top["name"], top["score"], best["frame"] + 1)
+    return {**best, "record": record}
+
+
 def second_frame_wanted(tight: dict | None, pick, settled: dict[str, str], night: bool, frames: int) -> bool:
     """Whether the shadow second-frame look runs: the tight look was made and fell short by its score alone
     (classifier.gate_miss "score"; a "local" or "unsettled" miss does not count), its top guess is at least
@@ -836,13 +892,24 @@ def _handle_burst(frames: list[bytes], captured_at: datetime, recording: clips.R
         emb, check, ranked = animal_check(frames, ranked, z, trigger)
     best = ranked[0]
     night = is_night(best)
+    searched = ground_settled = None  # the ground search (ground_search): a daytime ground frame the check called empty
+    if trigger == "ground" and not night and pmode == "gate" and check and check.get("empty"):
+        with db.session() as conn:
+            ground_settled = db.settled_species(conn)
+        searched = ground_search(ranked, scene, z, crop, ground_settled, captured_at.isoformat())
+        if searched and searched["pick"] and searched["frame"]:
+            # Found on another burst frame: that frame becomes the photo, so the circle sits on the animal.
+            i = searched["frame"]
+            ranked = [ranked[i], *ranked[:i], *ranked[i + 1:]]
+            best = ranked[0]
+    ground_named = bool(searched and searched["pick"])
     if probe and not judged(check):
         log.info("probe (%s trigger): the animal check gave no verdict; discarded, backing off without probes", trigger)
         return PROBE_UNCHECKED
     if probe and _held_now():
         log.info("probe (%s trigger): a redo holds the animal check; discarded, backing off without probes", trigger)
         return PROBE_UNCHECKED
-    if probe and not probe_passes(check):
+    if probe and not probe_passes(check) and not ground_named:
         log.info("probe (%s trigger): animal check found nothing; discarded", trigger)
         with db.session() as conn:
             db.bump(conn, "probe_empty")
@@ -916,6 +983,9 @@ def _handle_burst(frames: list[bytes], captured_at: datetime, recording: clips.R
             else:
                 log.info("species gate: no finder found a patch for a tight look (%s); asking Claude",
                          finder.tried_text(finding))
+    if ground_named:
+        # The ground search named it: its look is the visit's tight look, its circle the visit's.
+        pick, named, tight, circle = searched["pick"], "tight", searched["guess"], searched["circle"]
     if probe and rain:
         # A rain-backoff probe taken for rain on the water is dropped like one the check found empty: a rain run
         # stored one every COOLDOWN_NONE for the owner to confirm (154 on 2026-12-09; none of 196 was an animal).
@@ -1019,6 +1089,11 @@ def _handle_burst(frames: list[bytes], captured_at: datetime, recording: clips.R
         result.raw["finder"] = finding  # which finder pointed at the animal for the tight look or the circle, and what was tried
     if crowd:
         result.raw["gate_crowd"] = {"species": crowd, "animals": animals}
+    if searched:
+        result.raw["ground_search"] = searched["record"]
+        if not searched["pick"] and searched["guess"]:
+            result.raw["classifier_tight"] = {**classifier.first_look(searched["guess"], ground_settled, night,
+                                                                       view="tight"), "circle": searched["circle"]}
     s = result.sighting
     false_trigger = s.visitor == "none"
     skip_review = False

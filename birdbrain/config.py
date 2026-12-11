@@ -283,6 +283,9 @@ if not 0 <= RAIN_SCORE_MAX <= 1:
 # Ripple test (birdbrain/ripple.py): a daytime rim photo the Pi settled as empty whose burst shows only ripples, or
 # nothing moving, skips the Review list (it is still stored, under False triggers > Show confirmed). 0 turns it off.
 RIPPLE_SKIP = _env("RIPPLE_SKIP", "1").strip() not in ("0", "", "false", "off", "no")
+# Ground search (watch.ground_search): by day, a ground trigger the Pi animal check calls empty is searched before it
+# is filed: BioCLIP 2's tight look at up to this many patches of change across the burst. 0 turns it off.
+GROUND_SEARCH_LOOKS = int(_env("GROUND_SEARCH_LOOKS", "8"))
 
 # Local species classifier (birdbrain/classifier.py): "shadow" records its guess with each visit for the Stats
 # scorecard (Claude still decides every label), "off" skips it. The model downloads into DATA_DIR on first use.
