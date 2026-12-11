@@ -280,7 +280,7 @@ if not 0 <= FINDER_YOLOX_MIN_SCORE <= 1:
 RAIN_SCORE_MAX = float(_env("RAIN_SCORE_MAX", "0.3"))
 if not 0 <= RAIN_SCORE_MAX <= 1:
     raise ValueError(f"RAIN_SCORE_MAX must be between 0 and 1, not {RAIN_SCORE_MAX!r}")
-# Ripple test (birdbrain/ripple.py): a daytime rim photo the Pi settled as empty whose burst shows only ripples, or
+# Ripple test (birdbrain/ripple.py): a rim photo the Pi settled (day or night) as empty whose burst shows only ripples, or
 # nothing moving, skips the Review list (it is still stored, under False triggers > Show confirmed). 0 turns it off.
 RIPPLE_SKIP = _env("RIPPLE_SKIP", "1").strip() not in ("0", "", "false", "off", "no")
 # Ground search (watch.ground_search): by day, a ground trigger the Pi animal check calls empty is searched before it

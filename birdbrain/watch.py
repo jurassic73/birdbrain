@@ -1097,7 +1097,7 @@ def _handle_burst(frames: list[bytes], captured_at: datetime, recording: clips.R
     s = result.sighting
     false_trigger = s.visitor == "none"
     skip_review = False
-    if false_trigger and trigger == "rim" and not night and result.raw.get("skipped_claude") and config.RIPPLE_SKIP:
+    if false_trigger and trigger == "rim" and result.raw.get("skipped_claude") and config.RIPPLE_SKIP:
         # The Pi settled it as empty: the ripple test is a second, separate look (birdbrain.ripple), at what moved in
         # the burst. When it sees only ripples, or nothing moving, the false trigger skips the Review list.
         rippled = ripple_check(frames, z)

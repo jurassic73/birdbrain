@@ -222,7 +222,20 @@ def test_the_ripple_test_keeps_a_settled_false_trigger_out_of_review(finders, co
     assert db.presence_report(conn)["ripple"] == (kind is not None)
 
 
-@pytest.mark.parametrize("why", ["failed", "switched off", "night", "ground"])
+def test_the_ripple_test_runs_at_night_too(finders, conn, monkeypatch):
+    finders["circle"], finders["boxes"], finders["animals"] = (None, MISS), [], 0
+    unsure(monkeypatch)
+    still = {"water": 0.0, "off_water": 0.0, "water_patch": 0.0, "light": 0.001, "kind": "still"}
+    monkeypatch.setattr(watch.ripple, "check", lambda frames, ring, spots: still)
+    monkeypatch.setattr(watch.presence, "check", lambda conn, e, view=None: {
+        "model": "bioclip-presence", "score": 0.0, "threshold": 0.02, "empty": True})
+    monkeypatch.setattr(watch, "is_night", lambda jpeg: True)
+    assert watch.handle_event() == "none"
+    row = conn.execute("SELECT skip_review, is_night FROM visits ORDER BY id DESC").fetchone()
+    assert (row["skip_review"], row["is_night"]) == (1, 1)
+
+
+@pytest.mark.parametrize("why", ["failed", "switched off", "ground"])
 def test_without_a_ripple_verdict_the_false_trigger_waits_for_review(finders, conn, monkeypatch, why):
     finders["circle"], finders["boxes"], finders["animals"] = (None, MISS), [], 0
     unsure(monkeypatch)
@@ -235,10 +248,6 @@ def test_without_a_ripple_verdict_the_false_trigger_waits_for_review(finders, co
     monkeypatch.setattr(watch.ripple, "check", check)
     if why == "switched off":
         monkeypatch.setattr(config, "RIPPLE_SKIP", False)
-    if why == "night":
-        monkeypatch.setattr(watch.presence, "check", lambda conn, e, view=None: {
-            "model": "bioclip-presence", "score": 0.0, "threshold": 0.02, "empty": True})
-        monkeypatch.setattr(watch, "is_night", lambda jpeg: True)
     watch.handle_event(trigger="ground" if why == "ground" else "rim")
     row = conn.execute("SELECT skip_review, raw_json FROM visits ORDER BY id DESC").fetchone()
     assert row["skip_review"] == 0 and "ripple" not in json.loads(row["raw_json"])["calls"]

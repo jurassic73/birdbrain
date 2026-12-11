@@ -7,14 +7,18 @@ test measures, across the burst frames against their own median, the biggest sol
 on it. Under both bars the burst is "ripples" when the water changed and "still" when nothing moved at all (whatever
 tripped the Motion detector had gone by the time the burst ran).
 
-It decides nothing alone: the watcher acts on it only for a daytime rim photo the Pi already settled as empty (the
-Pi animal check, the rain rule or Pi only), and then only keeps that false trigger out of the Review list
-(visits.skip_review); it is still stored, with its burst.
+It decides nothing alone: the watcher acts on it only for a rim photo the Pi already settled as empty (the Pi
+animal check, the rain rule or Pi only), by day or night, and then only keeps that false trigger out of the Review
+list (visits.skip_review); it is still stored, with its burst.
 
-Bars from a replay on 2026-12-09 of 256 owner-checked or rain-settled false triggers' bursts against 131 real rim
-visits (10 false-trigger bursts the owner corrected to an animal, 121 clips sampled like a burst): they take 85 of
-the false triggers and none of the animals; the closest animal (a bird that barely moved) had a patch of
-0.00008 off the water and 0.00007 on it.
+Bars first set on 2026-12-09 (off the water 0.00005, on it 0.0002), loosened on 2026-12-11 after a replay on odin
+of every rim false trigger since 2026-11-20 with its burst (254 by day, 127 at night) and the real visits (15
+false-trigger bursts the owner corrected to an animal, 128 clips sampled like a burst). Only an animal the Pi
+animal check missed can reach this test: every clip animal under the bars had scored 1.0 there. Of the ones it
+missed, the closest on the rim were a bird by day (2043: a patch of 0.00022 off the water, 2.2x the bar) and a
+junco at dawn (1850: 0.00063). The bars take 108 of the daytime false triggers (the old ones 84) and 70 of the
+night ones (not tested at night before), none of those animals. The night's rest is mostly rain and insects
+glinting in the infrared right in front of the lens: solid patches, so they still wait for Review.
 
 Pure numpy and OpenCV on the decoded frames, a fraction of a second on a Pi.
 """
@@ -30,8 +34,8 @@ WIDTH = 640               # frames are scaled to this width first (the substream
 DIFF = 25                 # a pixel changed when it differs from the burst's median by this much (gray levels)
 LAND_PAD = 1.6            # off the water: the rim's ellipse scaled by this (the land a perched bird stands out
                           # against), minus the open water
-OFF_WATER_MAX = 0.00005   # the biggest solid patch off the water must stay under this fraction of the frame
-WATER_PATCH_MAX = 0.0002  # and the biggest one on the water under this
+OFF_WATER_MAX = 0.0001    # the biggest solid patch off the water must stay under this fraction of the frame
+WATER_PATCH_MAX = 0.0003  # and the biggest one on the water under this
 WATER_MIN = 0.0003        # the open water changed at least this much (mean fraction): "ripples", else "still"
 LIGHT_MAX = 0.35          # more than this fraction of the frame changed at once is a light change: no verdict
 RIPPLES, STILL = "ripples", "still"

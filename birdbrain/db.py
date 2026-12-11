@@ -189,7 +189,7 @@ ADDED_COLUMNS = {"corrected_visitor": "TEXT", "feedback": "TEXT", "marks": "TEXT
                  # Held for review (hold_for_review): out of every list, count and the public mirror until the owner
                  # confirms or corrects it. Set when the visit's video came through choppy (birdbrain.clips.choppy).
                  "held": "INTEGER NOT NULL DEFAULT 0",
-                 # The ripple test (birdbrain.ripple) agreed with the Pi that a daytime rim photo was empty: only
+                 # The ripple test (birdbrain.ripple) agreed with the Pi that a rim photo was empty: only
                  # ripples, or nothing moving, in its burst. Kept out of the Review list; still a false trigger.
                  "skip_review": "INTEGER NOT NULL DEFAULT 0"}
 # The visit's photo files are there (false triggers past the storage limit lose them; see retention.prune).
