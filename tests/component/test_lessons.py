@@ -6,7 +6,7 @@ import json
 import pytest
 
 from helpers.lessons import fake_distill, notes, synchronous_distill  # noqa: F401  (autouse fixture)
-from birdbrain import db, identify, lessons
+from birdbrain import config, db, identify, lessons, pi_only
 from birdbrain.web import app as webapp
 
 
@@ -148,3 +148,21 @@ def test_draft_json_round_trips(conn, add_visit, fake_distill):
     lessons.distill(conn)
     raw = db.get_value(conn, lessons.DRAFT)
     assert json.loads(raw)["text"].startswith("- ")
+
+
+def test_claude_switched_off_holds_the_automatic_distill_and_keeps_the_notes(conn, add_visit, fake_distill):
+    db.set_value(conn, pi_only.MODE_KEY, "on")
+    notes(add_visit, lessons.AUTO_EVERY + 3)
+    assert lessons.maybe_auto(conn) is False and fake_distill == []
+    status = lessons.status(conn)
+    assert status["paused"] is True and status["new"] == lessons.AUTO_EVERY + 3  # saved, still counted as new
+    db.set_value(conn, pi_only.MODE_KEY, "shadow")
+    assert lessons.status(conn)["paused"] is False
+    assert lessons.maybe_auto(conn) is True and len(fake_distill[0]) == lessons.AUTO_EVERY + 3
+
+
+def test_claude_switched_off_in_env_holds_the_automatic_distill_too(conn, add_visit, fake_distill, monkeypatch):
+    monkeypatch.setattr(config, "PI_ONLY", "on")
+    notes(add_visit, lessons.AUTO_EVERY)
+    assert lessons.maybe_auto(conn) is False and fake_distill == []
+    assert lessons.distill(conn)["ok"] is True  # Distill now is the owner's own press: it still asks Claude

@@ -10,6 +10,10 @@ A distill also runs on its own, in a background thread of the web process, once 
 corrections have been saved since the last distill (web/app.py calls maybe_auto after each save). Failures are
 logged and tried again later; nothing here can break a request or the watcher.
 
+While Claude is switched off (pi_only.mode "on", Settings > Pi checks) nothing is distilled on its own and a draft
+already waiting doesn't pop up. The notes are kept and counted as always, so switching Claude back on (web/app.py's
+save_pi_only calls maybe_auto) folds in everything saved meanwhile. Distill now still works: it is a button press.
+
 The SDK is imported lazily so the web app doesn't load it at startup.
 """
 
@@ -21,7 +25,7 @@ from datetime import datetime
 
 from pydantic import BaseModel
 
-from . import db
+from . import db, pi_only
 
 log = logging.getLogger(__name__)
 
@@ -110,6 +114,11 @@ def fingerprint(lessons: list[dict]) -> dict[str, str]:
     return {str(l["visit_id"]): _hash(l["line"]) for l in lessons if not l["off"]}
 
 
+def paused(conn) -> bool:
+    """Whether summary updates are held because Claude is switched off (Settings > Pi checks, or PI_ONLY=on)."""
+    return pi_only.mode(conn) == "on"
+
+
 def new_since(conn, lessons: list[dict] | None = None) -> int:
     """How many lessons (not switched off) were saved or changed since the last distill, draft or accepted.
     With no distill yet, every lesson is new."""
@@ -136,6 +145,7 @@ def status(conn, lessons: list[dict] | None = None) -> dict:
         "lessons": sum(1 for l in lessons if not l["off"]),
         "failed": db.get_json(conn, FAILED),
         "auto_every": AUTO_EVERY,
+        "paused": paused(conn),
     }
 
 
@@ -219,7 +229,10 @@ def _tidy(text: str) -> str:
 
 
 def pending_auto_draft(conn) -> dict | None:
-    """The draft an automatic distill left for the owner, for the pop-up; None when there is none or it was manual."""
+    """The draft an automatic distill left for the owner, for the pop-up; None when there is none, it was manual, or
+    Claude is switched off (the draft is kept and pops up once Claude is back on)."""
+    if paused(conn):
+        return None
     draft = db.get_json(conn, DRAFT)
     return draft if draft and draft.get("auto") else None
 
@@ -229,11 +242,11 @@ _running = False
 
 
 def maybe_auto(conn) -> bool:
-    """Start an automatic distill when AUTO_EVERY new notes have been saved since the last one, there is no
-    draft waiting and the last failure is old enough. Runs in a daemon thread with its own connection (the
+    """Start an automatic distill when AUTO_EVERY new notes have been saved since the last one, Claude is
+    switched on, there is no draft waiting and the last failure is old enough. Runs in a daemon thread with its own connection (the
     request returns at once); one at a time. Returns whether one was started."""
     global _running
-    if db.get_json(conn, DRAFT):
+    if paused(conn) or db.get_json(conn, DRAFT):
         return False
     failed = db.get_json(conn, FAILED)
     if failed and _age(failed.get("at")) < RETRY_AFTER:

@@ -142,3 +142,34 @@ def test_about_page_mentions_the_summary(client, conn):
     assert f"after every {lessons.AUTO_EVERY} new notes" in html and "none accepted yet" in html
     db.save_settings(conn, lessons_summary="- Rock tips are not birds.")
     assert "none accepted yet" not in client.get("/about").text
+
+
+def test_switching_claude_back_on_distills_the_notes_saved_while_it_was_off(client, conn, add_visit, fake_distill):
+    client.post("/settings/pi-only", data={"mode": "on"})
+    for i in range(lessons.AUTO_EVERY + 1):
+        vid = add_visit(visitor="bird", species="Dark-eyed Junco")
+        client.post(f"/visit/{vid}/correct", data={"visitor": "none", "feedback": f"rock tip {i}"})
+    assert fake_distill == [] and db.get_json(conn, lessons.DRAFT) is None
+    html = client.get("/notes").text
+    assert 'id="summary-paused"' in html and f"({lessons.AUTO_EVERY + 1} new so far)" in html
+    assert "waiting while Claude is switched off" in client.get("/about").text
+    client.post("/settings/pi-only", data={"mode": "off"})  # "off" is Pi only off: Claude is on
+    assert len(fake_distill) == 1 and db.get_json(conn, lessons.DRAFT)["notes"] == lessons.AUTO_EVERY + 1
+    assert 'id="summary-paused"' not in client.get("/notes").text
+    assert "waiting while Claude is switched off" not in client.get("/about").text
+
+
+def test_switching_claude_back_on_with_few_notes_keeps_counting(client, conn, add_visit, fake_distill):
+    client.post("/settings/pi-only", data={"mode": "on"})
+    notes(add_visit, lessons.AUTO_EVERY - 1)
+    client.post("/settings/pi-only", data={"mode": "shadow"})
+    assert fake_distill == [] and lessons.new_since(conn) == lessons.AUTO_EVERY - 1
+
+
+def test_a_waiting_draft_pops_up_only_once_claude_is_back_on(client, conn, add_visit, fake_distill):
+    draft = auto_draft(conn, add_visit, fake_distill)
+    client.post("/settings/pi-only", data={"mode": "on"})
+    assert 'id="lessons-popup"' not in client.get("/").text
+    assert db.get_json(conn, lessons.DRAFT) == draft and "Draft to review" in client.get("/notes").text
+    client.post("/settings/pi-only", data={"mode": "off"})
+    assert 'id="lessons-popup"' in client.get("/").text and len(fake_distill) == 1
