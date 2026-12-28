@@ -231,7 +231,7 @@
       <tr><th>{{ four[3].name }}<br>{{ badge(four[3].pill[0], four[3].pill[1]) }}</th>
         <td>Not fine-tuned: Claude reads Claude's Notes and your lessons fresh with every photo (in-context learning, not fine-tuning),
           so a correction counts from the very next visit; after every {{ auto_every }} new notes Claude distills them into a
-          {% call admin_link("/notes#summary") %}Lessons summary{% endcall %} for you to accept.</td></tr>
+          {% call admin_link("/notes#summary") %}Lessons summary{% endcall %} for you to accept{% if pi_only_mode == 'on' %} (waiting while Claude is switched off; the notes are kept){% endif %}.</td></tr>
     </tbody>
   </table>
   <p class="muted small">Missed something? Circle it on the visit page and Ask BioCLIP 2 (free), then Haiku or Sonnet; saving an animal there teaches the Pi animal check.</p>

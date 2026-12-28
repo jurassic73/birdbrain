@@ -8,7 +8,8 @@
   <p class="muted">Claude reads all your notes and corrections, old ones too, and boils them down to short points that go with every photo for good. The newest {{ limit }} notes also go in full (Lessons, below). A draft is made on its own after every {{ summary.auto_every }} new notes; nothing changes until you accept it.</p>
   {% if accepted %}<p class="notice saved">Accepted. Used from the next photo on.</p>{% endif %}
   {% if summary_error %}<p class="notice">{{ summary_error }}</p>{% endif %}
-  {% if summary.failed and not draft %}<p class="notice">The last automatic distill didn't work ({{ summary.failed.at | nice_time }}): {{ summary.failed.error }} It's tried again after the next note you save.</p>{% endif %}
+  {% if summary.paused %}<p class="notice" id="summary-paused">Claude is switched off (<a href="/settings#local">Settings &gt; Pi checks</a>), so no draft is made on its own. Your notes are saved{% if summary.new %} ({{ summary.new }} new so far){% endif %}; once Claude is back on, they go into the next draft.</p>{% endif %}
+  {% if summary.failed and not draft and not summary.paused %}<p class="notice">The last automatic distill didn't work ({{ summary.failed.at | nice_time }}): {{ summary.failed.error }} It's tried again after the next note you save.</p>{% endif %}
 
   {% if draft %}
   <div class="summary-draft" id="summary-draft">
@@ -33,7 +34,7 @@
   <pre class="lesson-line summary-text">{{ summary.text }}</pre>
   {% if meta %}<p class="muted small">Accepted {{ meta.accepted_at | nice_time }}{{ ', with your edits' if meta.edited }}; {{ meta.notes }} note{{ 's' if meta.notes != 1 }} folded in by {{ model_name(meta.model) }}.</p>{% endif %}
   {% else %}
-  <p class="empty">No summary yet. Press Distill now, or wait: Claude drafts one on its own after {{ summary.auto_every }} notes.</p>
+  <p class="empty">No summary yet. Press Distill now, or wait: Claude drafts one on its own after {{ summary.auto_every }} notes{{ ', once it is switched back on' if summary.paused }}.</p>
   {% endif %}
 
   <div class="actions">

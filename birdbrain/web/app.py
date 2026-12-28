@@ -2280,10 +2280,12 @@ def save_presence(mode: str = Form(...), conn=Depends(get_conn)):
 @app.post("/settings/pi-only")
 def save_pi_only(mode: str = Form(...), conn=Depends(get_conn)):
     """Step 3 of Settings > Pi checks: whether the watcher asks Claude (birdbrain.pi_only). The watcher re-reads it
-    within 15 seconds. A POST, so the read-only guard keeps visitors out."""
+    within 15 seconds. Switching Claude back on also starts the Lessons summary draft held while it was off, when
+    enough notes were saved. A POST, so the read-only guard keeps visitors out."""
     if mode not in pi_only.MODES:
         raise HTTPException(400, "Unknown Claude mode")
     db.set_value(conn, pi_only.MODE_KEY, mode)
+    lessons.maybe_auto(conn)  # does nothing while Claude is off
     return RedirectResponse("/settings?pi_only_saved=1#local", status_code=303)
 
 
