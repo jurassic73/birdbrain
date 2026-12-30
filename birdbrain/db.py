@@ -191,7 +191,11 @@ ADDED_COLUMNS = {"corrected_visitor": "TEXT", "feedback": "TEXT", "marks": "TEXT
                  "held": "INTEGER NOT NULL DEFAULT 0",
                  # The ripple test (birdbrain.ripple) agreed with the Pi that a rim photo was empty: only
                  # ripples, or nothing moving, in its burst. Kept out of the Review list; still a false trigger.
+                 # The night review (birdbrain.night_review) also sets it on visits it agreed with.
                  "skip_review": "INTEGER NOT NULL DEFAULT 0",
+                 # What the night review's model saw, JSON {at, model, sees, where, confidence, frames, seconds,
+                 # result}; NULL = not looked at. Never a label: only the owner's answers are.
+                 "night_review": "TEXT",
                  # What SpeciesNet suggested for a night visit (birdbrain.night_names), JSON {at, answer, of, seconds,
                  # result}; NULL = not looked at. Never a label: only the owner's answers are.
                  "night_name": "TEXT"}
@@ -348,7 +352,7 @@ def pool_terms() -> dict[str, str]:
     return {
         "review": "needs_review = 1",
         "false": f"({FALSE_TRIGGER} AND {HAS_PHOTO} AND {UNCHECKED} AND needs_review = 0 AND skip_review = 0)",
-        "visits": f"({shown()} AND {UNCHECKED} AND needs_review = 0)",
+        "visits": f"({shown()} AND {UNCHECKED} AND needs_review = 0 AND skip_review = 0)",
     }
 
 

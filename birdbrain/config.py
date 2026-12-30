@@ -341,6 +341,16 @@ PI_ONLY_HOLD_SCORE = float(_env("PI_ONLY_HOLD_SCORE").strip() or "0.9")
 for _name, _bar in (("PI_ONLY_MIN_SCORE", PI_ONLY_MIN_SCORE), ("PI_ONLY_HOLD_SCORE", PI_ONLY_HOLD_SCORE)):
     if not 0 < _bar <= 1:
         raise ValueError(f"{_name} must be between 0 and 1, not {_bar!r}")
+# Night review (birdbrain/night_review.py): a vision model on another computer at home, behind an OpenAI-compatible
+# server, looks through the unchecked visits once a night. Off until a URL and a model are set. NIGHT_REVIEW is the
+# starting mode (Settings > Pi checks wins); NIGHT_REVIEW_HOURS the window, "1-6" = 1 AM until 6 AM, may cross midnight.
+NIGHT_REVIEW_URL = _env("NIGHT_REVIEW_URL").strip().rstrip("/")
+NIGHT_REVIEW_MODEL = _env("NIGHT_REVIEW_MODEL").strip()
+NIGHT_REVIEW_TOKEN = _env("NIGHT_REVIEW_TOKEN").strip()
+NIGHT_REVIEW = _env("NIGHT_REVIEW").strip().lower() or "empties"
+if NIGHT_REVIEW not in ("off", "flag", "empties", "all"):
+    raise ValueError(f"NIGHT_REVIEW must be off, flag, empties or all, not {NIGHT_REVIEW!r}")
+NIGHT_REVIEW_HOURS = parse_hours(_env("NIGHT_REVIEW_HOURS").strip() or "1-6", "NIGHT_REVIEW_HOURS")
 PRESENCE = _env("PRESENCE", "shadow").strip().lower()  # local animal check: off, shadow or gate (Settings wins)
 if PRESENCE not in ("off", "shadow", "gate"):
     raise ValueError(f"PRESENCE must be off, shadow or gate, not {PRESENCE!r}")

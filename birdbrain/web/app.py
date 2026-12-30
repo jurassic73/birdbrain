@@ -22,7 +22,7 @@ from starlette.routing import Match
 
 from ..hailo import stats as hailo_stats  # no OpenCV or HailoRT behind it: the card reads two SQLite files
 from . import auth, news, steps, viewer
-from .. import alert, audience, camera, circle_check, classifier, clips, clock, config, db, identify, images, lessons, mirror, names, night_names, outlook, pi_only, presence, privacy, rarest, refine, retention, species_info, weather, zones
+from .. import alert, audience, camera, circle_check, classifier, clips, clock, config, db, identify, images, lessons, mirror, names, night_names, night_review, outlook, pi_only, presence, privacy, rarest, refine, retention, species_info, weather, zones
 
 HERE = Path(__file__).parent
 log = logging.getLogger("birdbrain.web")
@@ -824,6 +824,7 @@ def visit_detail(request: Request, visit_id: int, ft: bool = False, todo: bool =
         # Only while the visit is unchecked: once the owner has answered, the suggestion has done its job.
         night_name=night_names.suggestion(visit) if request.state.admin and not visit["confirmed_at"]
         and visit["corrected_visitor"] is None and visit["corrected_species"] is None else None,
+        night_look=night_review.words(visit) if request.state.admin else None,
         classifier_mode=config.CLASSIFIER,
         marks=start_marks(visit),
         prev_id=prev_id,
@@ -2236,7 +2237,7 @@ def clean_false_triggers(conn=Depends(get_conn)):
 def settings_page(request: Request, pruned: int | None = None, limits_error: str = "", limits_saved: bool = False,
                   alerts_saved: bool = False, alerts_test: str = "", zones_saved: bool = False, presence_saved: bool = False,
                   mirror_saved: bool = False, pi_only_saved: bool = False,
-                  night_names_saved: bool = False, conn=Depends(get_conn)):
+                  night_names_saved: bool = False, night_saved: bool = False, conn=Depends(get_conn)):
     storage = retention.usage(conn)
     limit = storage["limit_bytes"] / 1e6
     return page(
@@ -2254,6 +2255,12 @@ def settings_page(request: Request, pruned: int | None = None, limits_error: str
         night_names_mode=night_names.mode(conn),
         night_names_hours=config.SPECIESNET_HOURS,
         night_names_last=db.get_json(conn, night_names.LAST_KEY),
+        night_saved=night_saved,
+        night_on=night_review.configured(),
+        night_mode=night_review.mode(conn),
+        night_hours=config.NIGHT_REVIEW_HOURS,
+        night_model=config.NIGHT_REVIEW_MODEL,
+        night_last=db.get_json(conn, night_review.LAST_KEY),
         pi_only_mode=pi_only.mode(conn),
         pi_only=db.pi_only_report(conn, days=14),
         alerts_saved=alerts_saved,
@@ -2306,6 +2313,15 @@ def save_night_names(mode: str = Form(...), conn=Depends(get_conn)):
         raise HTTPException(400, "Unknown night names mode")
     db.set_value(conn, night_names.MODE_KEY, mode)
     return RedirectResponse("/settings?night_names_saved=1#local", status_code=303)
+
+
+@app.post("/settings/night-review")
+def save_night_review(mode: str = Form(...), conn=Depends(get_conn)):
+    """Step 4 of Settings > Pi checks: what the night review may do (birdbrain.night_review). Read before each run."""
+    if mode not in night_review.MODES:
+        raise HTTPException(400, "Unknown night review mode")
+    db.set_value(conn, night_review.MODE_KEY, mode)
+    return RedirectResponse("/settings?night_saved=1#local", status_code=303)
 
 
 @app.post("/settings/alerts/test")

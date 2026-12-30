@@ -171,6 +171,32 @@
     </form>
     {% endif %}
   </section>
+
+  <section class="local-step" id="night-review">
+    <h3><span class="step-n">4</span> Night review <span class="muted">(A second look after hours)</span></h3>
+    {% if night_saved %}<p class="notice saved">Saved. The next run uses it.</p>{% endif %}
+    {% if not night_on %}
+    <p class="muted small">Not set up. A vision model on another computer at home can look through the unchecked visits each night: set <code>NIGHT_REVIEW_URL</code> and <code>NIGHT_REVIEW_MODEL</code> in <code>.env</code>.</p>
+    {% else %}
+    <p class="muted small">Once a night, between {{ night_hours[0] }}:00 and {{ night_hours[1] }}:00, {{ night_model }} looks at every photo of each visit nobody has checked and says whether an animal is there and what kind. It never names a species, and its answers are never used as your labels.
+      {% if night_last %}Last run {{ night_last.at | nice_time }}: looked at {{ night_last.looked }}, sent {{ night_last.flagged }} to you, took {{ night_last.cleared }} off the list.{% if not night_last.done %} It stopped early: {{ night_last.error }}. {{ night_last.left }} left for the next try.{% endif %}{% else %}It has not run yet.{% endif %}</p>
+    <form class="settings-form" method="post" action="/settings/night-review">
+      <div class="choices">
+        {% for key, label, hint in [('off', 'Off', 'you review everything'),
+                                    ('flag', 'Only flag', 'sends you what it disagrees with and clears nothing'),
+                                    ('empties', 'Clear empties', 'also takes the empties it agrees with off your Review list'),
+                                    ('all', 'Clear all it agrees with', 'also takes real visits off the list when it sees the same kind of animal; nobody then checks the species')] %}
+        <label class="choice">
+          <input type="radio" name="mode" value="{{ key }}" {% if key == night_mode %}checked{% endif %}>
+          <span>{{ label }} <small>{{ hint }}</small></span>
+        </label>
+        {% endfor %}
+      </div>
+      <p class="advice">What it disagrees with waits in the <a href="/review?only=review">review queue</a>. Empties it cleared stay under <a href="/review?only=false&amp;show=all">False triggers &gt; Show confirmed</a>.</p>
+      <div class="actions"><button type="submit">Save</button></div>
+    </form>
+    {% endif %}
+  </section>
   </div>
 </section>
 
