@@ -22,7 +22,7 @@ from starlette.routing import Match
 
 from ..hailo import stats as hailo_stats  # no OpenCV or HailoRT behind it: the card reads two SQLite files
 from . import auth, news, steps, viewer
-from .. import alert, audience, camera, circle_check, classifier, clips, clock, config, db, identify, images, lessons, mirror, names, night_review, outlook, pi_only, presence, privacy, rarest, refine, retention, species_info, weather, zones
+from .. import alert, audience, camera, circle_check, classifier, clips, clock, config, db, identify, images, lessons, mirror, names, night_names, night_review, outlook, pi_only, presence, privacy, rarest, refine, retention, species_info, weather, zones
 
 HERE = Path(__file__).parent
 log = logging.getLogger("birdbrain.web")
@@ -821,6 +821,9 @@ def visit_detail(request: Request, visit_id: int, ft: bool = False, todo: bool =
         visitors=db.VISITORS,
         species_kinds=db.species_kinds(conn),
         decision=decision,
+        # Only while the visit is unchecked: once the owner has answered, the suggestion has done its job.
+        night_name=night_names.suggestion(visit) if request.state.admin and not visit["confirmed_at"]
+        and visit["corrected_visitor"] is None and visit["corrected_species"] is None else None,
         night_look=night_review.words(visit) if request.state.admin else None,
         classifier_mode=config.CLASSIFIER,
         marks=start_marks(visit),
@@ -1843,6 +1846,7 @@ def about(request: Request, conn=Depends(get_conn)):
         request,
         "about.html",
         pi_only_mode=pi_only.mode(conn),
+        night_names_on=night_names.configured() and night_names.mode(conn) == "on",
         cfg=config,
         zones={**zone_shapes(zones.load(conn)), "dx": ZONE_SHIFT[0] * ZONE_W, "dy": ZONE_SHIFT[1] * ZONE_H},
         recal=zones.schedule(conn),
@@ -2233,7 +2237,7 @@ def clean_false_triggers(conn=Depends(get_conn)):
 def settings_page(request: Request, pruned: int | None = None, limits_error: str = "", limits_saved: bool = False,
                   alerts_saved: bool = False, alerts_test: str = "", zones_saved: bool = False, presence_saved: bool = False,
                   mirror_saved: bool = False, pi_only_saved: bool = False,
-                  night_saved: bool = False, conn=Depends(get_conn)):
+                  night_names_saved: bool = False, night_saved: bool = False, conn=Depends(get_conn)):
     storage = retention.usage(conn)
     limit = storage["limit_bytes"] / 1e6
     return page(
@@ -2246,6 +2250,11 @@ def settings_page(request: Request, pruned: int | None = None, limits_error: str
         presence_mode=presence.mode(conn),
         presence_report=db.presence_report(conn),
         pi_only_saved=pi_only_saved,
+        night_names_saved=night_names_saved,
+        night_names_on=night_names.configured(),
+        night_names_mode=night_names.mode(conn),
+        night_names_hours=config.SPECIESNET_HOURS,
+        night_names_last=db.get_json(conn, night_names.LAST_KEY),
         night_saved=night_saved,
         night_on=night_review.configured(),
         night_mode=night_review.mode(conn),
@@ -2295,6 +2304,15 @@ def save_pi_only(mode: str = Form(...), conn=Depends(get_conn)):
     db.set_value(conn, pi_only.MODE_KEY, mode)
     lessons.maybe_auto(conn)  # does nothing while Claude is off
     return RedirectResponse("/settings?pi_only_saved=1#local", status_code=303)
+
+
+@app.post("/settings/night-names")
+def save_night_names(mode: str = Form(...), conn=Depends(get_conn)):
+    """The SpeciesNet switch on Settings > Pi checks (birdbrain.night_names). Read before each visit it looks at."""
+    if mode not in ("on", "off"):
+        raise HTTPException(400, "Unknown night names mode")
+    db.set_value(conn, night_names.MODE_KEY, mode)
+    return RedirectResponse("/settings?night_names_saved=1#local", status_code=303)
 
 
 @app.post("/settings/night-review")

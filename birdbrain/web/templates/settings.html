@@ -150,6 +150,28 @@
     </form>
   </section>
 
+  <section class="local-step" id="night-names">
+    <h3>SpeciesNet night check <span class="muted">(Names for night animals)</span></h3>
+    {% if night_names_saved %}<p class="notice saved">Saved.</p>{% endif %}
+    {% if not night_names_on %}
+    <p class="muted small">Not set up. SpeciesNet can suggest names for night visits: run <code>scripts/get_speciesnet.sh</code> on the Pi and set <code>SPECIESNET_HOME</code> in <code>.env</code>.</p>
+    {% else %}
+    <p class="muted small">Once a night, between {{ night_names_hours[0] }}:00 and {{ night_names_hours[1] }}:00, SpeciesNet looks at every photo of each night visit nobody has checked, on the Pi. When it sees an animal the visit doesn't have, the visit goes to your <a href="/review?only=review">review queue</a> with its suggestion. It never names a visit itself.
+      {% if night_names_last %}Last run {{ night_names_last.at | nice_time }}: looked at {{ night_names_last.looked }}, sent {{ night_names_last.flagged }} to you.{% if not night_names_last.done %} It stopped early: {{ night_names_last.error }}. {{ night_names_last.left }} left for the next try.{% endif %}{% else %}It has not run yet.{% endif %}</p>
+    <form class="settings-form" method="post" action="/settings/night-names">
+      <div class="choices">
+        {% for key, label, hint in [('on', 'On', 'suggests names for you to confirm'), ('off', 'Off', 'night visits get no suggestions')] %}
+        <label class="choice">
+          <input type="radio" name="mode" value="{{ key }}" {% if key == night_names_mode %}checked{% endif %}>
+          <span>{{ label }} <small>{{ hint }}</small></span>
+        </label>
+        {% endfor %}
+      </div>
+      <div class="actions"><button type="submit">Save</button></div>
+    </form>
+    {% endif %}
+  </section>
+
   <section class="local-step" id="night-review">
     <h3><span class="step-n">4</span> Night review <span class="muted">(A second look after hours)</span></h3>
     {% if night_saved %}<p class="notice saved">Saved. The next run uses it.</p>{% endif %}

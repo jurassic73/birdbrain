@@ -884,6 +884,8 @@ html.circles-off svg.marks, html.circles-off .mark-legend { display: none; }
 .review-head h2 { font-size: 1.15rem; margin: 0; }
 .review-head p { margin: 0; font-size: .85rem; }
 .review-row { display: flex; flex-wrap: wrap; gap: 12px 32px; align-items: flex-end; }
+.night-name { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.night-name p { margin: 0; flex: 1 1 220px; }
 .field.species { flex: 1; min-width: 240px; }
 /* Other kinds of animal in the same photo: a species picker, how many, and × per row. */
 .also-field { gap: 6px; }

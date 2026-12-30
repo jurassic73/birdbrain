@@ -310,6 +310,26 @@ if not 0 <= SECOND_FRAME_MIN <= 1:
 # Pi only (birdbrain/pi_only.py): what the Pi would decide about a frame if Claude were never asked. "shadow" (the
 # default) stores that verdict beside Claude's answer for the Stats scorecard and changes nothing; "on" acts on it,
 # so the watcher never asks Claude; "off" does neither.
+# Night names (birdbrain.night_names): the folder scripts/get_speciesnet.sh made. Empty = off.
+SPECIESNET_HOME = _env("SPECIESNET_HOME").strip().rstrip("/")
+# Where the camera is, so SpeciesNet leaves out animals that don't live there: a three-letter country code and, in the
+# USA, a two-letter state. Empty = anywhere.
+SPECIESNET_COUNTRY = _env("SPECIESNET_COUNTRY").strip().upper()
+SPECIESNET_STATE = _env("SPECIESNET_STATE").strip().upper()
+
+
+def parse_hours(raw: str, name: str) -> tuple[int, int]:
+    """"1-6" as (1, 6): from 1 AM until 6 AM. May cross midnight ("22-6")."""
+    try:
+        start, end = (int(part) for part in raw.split("-"))
+    except ValueError:
+        raise ValueError(f"{name} must look like 1-6, not {raw!r}") from None
+    if not (0 <= start <= 23 and 0 <= end <= 24 and start != end):
+        raise ValueError(f"{name} must be two different hours from 0 to 24, not {raw!r}")
+    return start, end
+
+
+SPECIESNET_HOURS = parse_hours(_env("SPECIESNET_HOURS").strip() or "1-6", "SPECIESNET_HOURS")
 PI_ONLY = _env("PI_ONLY").strip().lower() or "shadow"
 if PI_ONLY not in ("off", "shadow", "on"):
     raise ValueError(f"PI_ONLY must be off, shadow or on, not {PI_ONLY!r}")
@@ -330,20 +350,7 @@ NIGHT_REVIEW_TOKEN = _env("NIGHT_REVIEW_TOKEN").strip()
 NIGHT_REVIEW = _env("NIGHT_REVIEW").strip().lower() or "empties"
 if NIGHT_REVIEW not in ("off", "flag", "empties", "all"):
     raise ValueError(f"NIGHT_REVIEW must be off, flag, empties or all, not {NIGHT_REVIEW!r}")
-
-
-def parse_hours(raw: str) -> tuple[int, int]:
-    """A window of whole hours, "1-6"; the end is not included."""
-    try:
-        start, end = (int(p) for p in raw.split("-"))
-    except ValueError:
-        raise ValueError(f"NIGHT_REVIEW_HOURS must look like 1-6, not {raw!r}") from None
-    if not (0 <= start <= 23 and 0 <= end <= 24 and start != end):
-        raise ValueError(f"NIGHT_REVIEW_HOURS must be two different hours from 0 to 24, not {raw!r}")
-    return start, end
-
-
-NIGHT_REVIEW_HOURS = parse_hours(_env("NIGHT_REVIEW_HOURS").strip() or "1-6")
+NIGHT_REVIEW_HOURS = parse_hours(_env("NIGHT_REVIEW_HOURS").strip() or "1-6", "NIGHT_REVIEW_HOURS")
 PRESENCE = _env("PRESENCE", "shadow").strip().lower()  # local animal check: off, shadow or gate (Settings wins)
 if PRESENCE not in ("off", "shadow", "gate"):
     raise ValueError(f"PRESENCE must be off, shadow or gate, not {PRESENCE!r}")

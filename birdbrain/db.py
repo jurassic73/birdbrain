@@ -195,7 +195,10 @@ ADDED_COLUMNS = {"corrected_visitor": "TEXT", "feedback": "TEXT", "marks": "TEXT
                  "skip_review": "INTEGER NOT NULL DEFAULT 0",
                  # What the night review's model saw, JSON {at, model, sees, where, confidence, frames, seconds,
                  # result}; NULL = not looked at. Never a label: only the owner's answers are.
-                 "night_review": "TEXT"}
+                 "night_review": "TEXT",
+                 # What SpeciesNet suggested for a night visit (birdbrain.night_names), JSON {at, answer, of, seconds,
+                 # result}; NULL = not looked at. Never a label: only the owner's answers are.
+                 "night_name": "TEXT"}
 # The visit's photo files are there (false triggers past the storage limit lose them; see retention.prune).
 HAS_PHOTO = "photo_deleted_at IS NULL"
 # The photo itself is there, full size or thinned, not just the thumbnail: for checks that look at the frame.

@@ -206,7 +206,8 @@
     <li><strong>Claude Sonnet</strong> looks at the 3 sharpest photos together when Haiku isn't sure which animal it is
       <span data-tip="A doubtful &quot;nothing there&quot; is not sent to Sonnet: it waits for a person's check instead. A fairly sure Haiku guess at a species already confirmed here {{ confirmed_min }}+ times skips Sonnet, as long as the BioCLIP 2 species check names the same species; an unsure guess skips it too when that check is very sure about the same species on a close-up of the bird. If Claude can't answer at all, the visit is kept, labelled other, and waits in the review queue.">(mostly)</span>.
       Still unsure: the {% call admin_link("/review?only=review") %}review queue{% endcall %}, where you have the final say. One Review tab holds that queue, the false triggers and the visits nobody has confirmed yet. An animal Claude can't name ("Other") always waits there and isn't shown as a visit anywhere until it's relabelled.</li>
-    <li><strong>What Claude is told</strong> The photo, the date and time, night or day, your yard from
+    {% if night_names_on %}<li><strong>SpeciesNet at night</strong> Once a night, <a href="https://github.com/google/cameratrapai">SpeciesNet</a>, an open model made for night camera photos, looks through the unchecked night visits on the Pi and suggests names for a person to confirm.</li>
+    {% endif %}<li><strong>What Claude is told</strong> The photo, the date and time, night or day, your yard from
       {% call admin_link("/notes#camera") %}Claude's Notes{% endcall %}{% if site.location %} (in {{ site.location }}){% elif not site.scene_notes %} (not filled in yet){% endif %},
       the {% call admin_link("/notes#summary") %}Lessons summary{% endcall %}{{ '' if site.lessons_summary else ' (none accepted yet)' }} and the newest
       {{ lesson_limit }} lessons from your corrections, word for word.</li>

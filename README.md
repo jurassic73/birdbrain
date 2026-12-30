@@ -238,6 +238,12 @@ uv run python -m birdbrain.night_review --dry-run --limit 10   # ask about the n
 uv run python -m birdbrain.night_review                        # a full run now
 ```
 
+## Optional: name suggestions for night visits
+
+BioCLIP 2 isn't trusted to name anything at night, so night animals wait for you. [SpeciesNet](https://github.com/google/cameratrapai), a model made for camera traps, can look at every photo of each unchecked night visit once a night and suggest a name (`birdbrain/night_names.py`). An animal in a visit filed as empty, or a different kind of animal than the stored one, sends the visit to **Needs review**; the visit page shows the suggestion with a button to save it. It never names a visit itself.
+
+On the machine that runs the watcher, run `scripts/get_speciesnet.sh` (about 2.5 GB, in its own folder), then set `SPECIESNET_HOME`, `SPECIESNET_COUNTRY` and, in the USA, `SPECIESNET_STATE` in `.env`. It takes about 11 seconds a photo and 1.7 GB of memory on a Pi 5, at the lowest priority, and is frozen while a visit is being captured. A run is put off when less than 2.5 GB of memory is free. The switch is on Settings > Pi checks. To run it now: `python -m birdbrain.night_names --limit 5 --dry-run`.
+
 ## Optional: Hailo-8 shadow detector (Raspberry Pi AI HAT+)
 
 A prototype that runs beside the watcher on a Pi 5 with an AI HAT+ (Hailo-8) and keeps score, nothing more: it

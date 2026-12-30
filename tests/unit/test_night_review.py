@@ -33,7 +33,7 @@ def test_due_once_a_night_with_a_pause_after_a_failed_try():
 @pytest.mark.parametrize("raw", ["", "6", "1-25", "3-3", "a-b", "24-6"])
 def test_parse_hours_refuses_nonsense(raw):
     with pytest.raises(ValueError, match="NIGHT_REVIEW_HOURS"):
-        config.parse_hours(raw)
+        config.parse_hours(raw, "NIGHT_REVIEW_HOURS")
 
 
 ANSWER = '{"animal": true, "kind": "squirrel", "where": "on the ground", "confidence": "high"}'
