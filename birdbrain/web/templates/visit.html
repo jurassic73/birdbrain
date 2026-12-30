@@ -299,7 +299,8 @@
       </ol>
       {% if decision.pi_only %}<p class="step-why{{ '' if decision.pi_only_on else ' muted' }}" id="pi-only-note">{{ decision.pi_only }}</p>{% endif %}
       {% if visit.needs_review and decision.failed %}<p class="step-why">Claude couldn't answer, so the photo was kept and sent to you for review.</p>
-      {% elif visit.needs_review %}<p class="step-why">Still unsure, so it was sent to you for review.</p>{% endif %}
+      {% elif visit.needs_review and not (night_look and night_look.result == 'flagged') %}<p class="step-why">Still unsure, so it was sent to you for review.</p>{% endif %}
+      {% if night_look %}<p class="step-why" id="night-look"><strong>Night review</strong> ({{ night_look.model }}{% if night_look.at %}, {{ night_look.at | nice_time }}{% endif %}): {{ night_look.text }}</p>{% endif %}
       {% if decision.owner_checks %}
       <h3 class="owner-checks-head">Your circle checks</h3>
       <ol class="owner-checks">

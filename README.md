@@ -227,6 +227,17 @@ With `GROUND_ZONE` set, the ground around the bath is watched for animals walkin
 
 Tuning (all optional, fractions of the frame): `GROUND_MIN_BLOB` (day, 0.003), `GROUND_MIN_BLOB_NIGHT` (0.006), `GROUND_DIFF` (20), `GROUND_PERSIST_FRAMES` (8). The visit page says which zone saw the motion and draws it, with the Pi animal check's view (the dashed box), on the photo.
 
+## Optional: night review by a model at home
+
+If another computer on your network runs a vision model behind an OpenAI-compatible server (LM Studio, Ollama, llama.cpp), it can do the daily review for you (`birdbrain/night_review.py`). Set `NIGHT_REVIEW_URL`, `NIGHT_REVIEW_MODEL` and, if the server wants one, `NIGHT_REVIEW_TOKEN` in `.env`. Once a night, between 1 and 6 AM (`NIGHT_REVIEW_HOURS=1-6`), the watcher sends it every photo of each visit nobody has checked and asks whether an animal is there and what kind. It is not asked for a species: that stays with BioCLIP 2.
+
+What it disagrees with goes to **Review > Needs review**, with what it saw on the visit page. What happens when it agrees is set on **Settings > Pi checks**, step 4: *Only flag* leaves your list as it is, *Clear empties* (the default) takes agreed empties off the Review list, and *Clear all it agrees with* does the same for real visits, whose species then goes unchecked. It never confirms, corrects or deletes a visit, so the Pi never trains on its answers, and a visit you check meanwhile is left alone. If the computer is off, the watcher tries again every 30 minutes and then the next night. The photos stay on your network.
+
+```bash
+uv run python -m birdbrain.night_review --dry-run --limit 10   # ask about the newest 10 now, store nothing
+uv run python -m birdbrain.night_review                        # a full run now
+```
+
 ## Optional: Hailo-8 shadow detector (Raspberry Pi AI HAT+)
 
 A prototype that runs beside the watcher on a Pi 5 with an AI HAT+ (Hailo-8) and keeps score, nothing more: it
