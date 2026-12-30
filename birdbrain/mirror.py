@@ -38,9 +38,10 @@ SETTINGS_KEYS = frozenset({
 })
 SETTINGS_PREFIXES = ("retention.",      # photo budget options and flags (About)
                      "refphoto:")       # species reference photos (species cards)
-# Visit columns blanked: the owner's note for Claude (a lesson, shown on the Pi's visit page only). public_ok is
+# Visit columns blanked: the owner's note for Claude (a lesson) and SpeciesNet's suggestion, both shown on
+# the Pi's visit page only. public_ok is
 # blanked by the privacy filter once it has read it.
-PRIVATE_COLUMNS = ("feedback",)
+PRIVATE_COLUMNS = ("feedback", "night_name")
 # Visit columns put back to their default: the admin's own marks that only admin pages read (a lesson switched off
 # on Claude's Notes).
 ADMIN_COLUMNS = {"lesson_off": 0}

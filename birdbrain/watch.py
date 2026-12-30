@@ -24,7 +24,7 @@ os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp")
 import cv2  # noqa: E402  (must come after the capture options are set)
 import numpy as np  # noqa: E402
 
-from . import (alert, autocal, classifier, clips, config, db, finder, identify, images, motion_circle, pi_only,  # noqa: E402
+from . import (alert, autocal, classifier, clips, config, db, finder, identify, images, motion_circle, night_names, pi_only,  # noqa: E402
                presence, retention, ripple, species_info, stay, weather, zones)
 
 log = logging.getLogger("birdbrain.watch")
@@ -1424,6 +1424,9 @@ def main() -> None:
     # The photo budget: thins older visits once a day and frees space when over the budget, in a low-priority thread
     # that pauses while a capture runs.
     retention.start_background(busy=watcher.busy)
+    # Night names: SpeciesNet looks through the unchecked night visits after hours, in a process of its own that is
+    # frozen while a capture runs.
+    night_names.start_background(busy=watcher.busy)
     watcher.run()
 
 
