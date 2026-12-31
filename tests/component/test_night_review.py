@@ -120,6 +120,7 @@ def test_dry_run_and_missing_photos_store_nothing(conn, visit, add_visit):
 
 
 def test_tick_runs_once_a_night_and_retries_after_a_failure(conn, visit):
+    db.set_value(conn, nr.MODE_KEY, "empties")
     visit(), visit()
     first = nr.tick(conn, client=server("squirrel", None))
     assert first["looked"] == 1 and not first["done"]
