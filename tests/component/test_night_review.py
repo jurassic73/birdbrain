@@ -64,6 +64,7 @@ def test_an_animal_in_an_empty_visit_goes_to_needs_review_even_past_the_ripple_t
     assert db.pool_counts(conn)["review"] == 1 and row["visitor"] == "none" and row["confirmed_at"] is None
     request, body = seen[0]
     assert str(request.url) == f"{URL}/chat/completions" and request.headers["authorization"] == f"Bearer {TOKEN}"
+    assert body["reasoning_effort"] == "none"  # LM Studio otherwise lets Qwen think until the answer is cut off
     assert [p["type"] for p in body["messages"][1]["content"]] == ["image_url"] * 6 + ["text"]
     assert json.loads(row["night_review"])["sees"] == "squirrel"
     assert nr.pending(conn) == []  # looked at once
@@ -119,6 +120,7 @@ def test_dry_run_and_missing_photos_store_nothing(conn, visit, add_visit):
 
 
 def test_tick_runs_once_a_night_and_retries_after_a_failure(conn, visit):
+    db.set_value(conn, nr.MODE_KEY, "empties")
     visit(), visit()
     first = nr.tick(conn, client=server("squirrel", None))
     assert first["looked"] == 1 and not first["done"]

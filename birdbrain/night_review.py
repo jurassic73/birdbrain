@@ -13,6 +13,9 @@ What it does with the answer (settle(); the mode is picked on Settings > Pi chec
 - it agrees on the kind of animal: only "all" takes the visit off the list, with its species unchecked.
 Visits already in Needs review only get its opinion: a visit held for a name still needs the owner.
 
+"flag" is the default because the model misses some animals: on 58 visits the owner had reviewed (2026-12-30, Qwen4 35B
+without thinking) it called 7 of 40 animals the Pi had missed empty, and saw an animal in 3 of 18 empties.
+
 It never confirms, corrects or deletes anything, so nothing it says counts as the owner's label: the Pi animal check
 does not train on it and the scorecards do not count it. A visit the owner checks while it is being looked at is left
 alone. The answer is kept in visits.night_review, so each visit is looked at once.
@@ -145,10 +148,12 @@ def request_body(frames: list[str], night: bool) -> dict:
     text = f"{len(frames)} photo{'s' if len(frames) != 1 else ''} from one visit."
     if night:
         text += " Taken at night in infrared, so there is no color."
+    effort = {} if config.NIGHT_REVIEW_EFFORT == "default" else {"reasoning_effort": config.NIGHT_REVIEW_EFFORT}
     return {
         "model": config.NIGHT_REVIEW_MODEL,
         "temperature": 0,
-        "max_tokens": 2000,
+        "max_tokens": 8000,  # room for a model that thinks anyway; an answer alone is about 40
+        **effort,
         "messages": [
             {"role": "system", "content": SYSTEM},
             {"role": "user", "content": [

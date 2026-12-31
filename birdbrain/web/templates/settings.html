@@ -184,7 +184,7 @@
       <div class="choices">
         {% for key, label, hint in [('off', 'Off', 'you review everything'),
                                     ('flag', 'Only flag', 'sends you what it disagrees with and clears nothing'),
-                                    ('empties', 'Clear empties', 'also takes the empties it agrees with off your Review list'),
+                                    ('empties', 'Clear empties', 'also takes the empties it agrees with off your Review list, including any animal it missed'),
                                     ('all', 'Clear all it agrees with', 'also takes real visits off the list when it sees the same kind of animal; nobody then checks the species')] %}
         <label class="choice">
           <input type="radio" name="mode" value="{{ key }}" {% if key == night_mode %}checked{% endif %}>

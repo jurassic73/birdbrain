@@ -347,7 +347,10 @@ for _name, _bar in (("PI_ONLY_MIN_SCORE", PI_ONLY_MIN_SCORE), ("PI_ONLY_HOLD_SCO
 NIGHT_REVIEW_URL = _env("NIGHT_REVIEW_URL").strip().rstrip("/")
 NIGHT_REVIEW_MODEL = _env("NIGHT_REVIEW_MODEL").strip()
 NIGHT_REVIEW_TOKEN = _env("NIGHT_REVIEW_TOKEN").strip()
-NIGHT_REVIEW = _env("NIGHT_REVIEW").strip().lower() or "empties"
+# Sent as reasoning_effort. "none" stops a thinking model from spending its whole answer on thoughts; "default" sends
+# nothing, for a server that refuses the field.
+NIGHT_REVIEW_EFFORT = _env("NIGHT_REVIEW_EFFORT").strip().lower() or "none"
+NIGHT_REVIEW = _env("NIGHT_REVIEW").strip().lower() or "flag"
 if NIGHT_REVIEW not in ("off", "flag", "empties", "all"):
     raise ValueError(f"NIGHT_REVIEW must be off, flag, empties or all, not {NIGHT_REVIEW!r}")
 NIGHT_REVIEW_HOURS = parse_hours(_env("NIGHT_REVIEW_HOURS").strip() or "1-6", "NIGHT_REVIEW_HOURS")

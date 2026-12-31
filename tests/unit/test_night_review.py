@@ -68,3 +68,12 @@ def test_an_animal_wins_when_the_answer_contradicts_itself():
 ])
 def test_decide(stored, waiting, sees, how, result):
     assert nr.decide({"visitor": stored, "needs_review": waiting}, sees, how) == result
+
+
+def test_the_effort_field_can_be_left_out_for_a_server_that_refuses_it(monkeypatch):
+    monkeypatch.setattr(config, "NIGHT_REVIEW_EFFORT", "default")
+    assert "reasoning_effort" not in nr.request_body(["x"], night=False)
+
+
+def test_flagging_only_is_the_default():
+    assert config.NIGHT_REVIEW == "flag"
