@@ -1761,6 +1761,7 @@ button.se-all { font-weight: 600; }
 .vclip-play { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 38px; padding: 0 16px; margin: 0; }
 .vclip-play span { text-box: trim-both cap alphabetic; }
 @supports not (text-box: trim-both cap alphabetic) { .vclip-play span { padding-top: 1px; } }
+.vclip-download { display: inline-flex; align-items: center; height: 38px; padding: 0 16px; box-sizing: border-box; }
 .vclip-kept { margin: 0; }
 .vclip-auto { display: inline-flex; align-items: center; gap: 6px; margin: 0; cursor: pointer; }
 .vclip-auto input { margin: 0; }

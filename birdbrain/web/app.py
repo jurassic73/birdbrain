@@ -601,7 +601,10 @@ def clip_info(visit, admin: bool = False) -> dict | None:
     if admin and days > 0:
         rules = (f"Clips are deleted after {days} days, except those of starred visits (favorites and species covers)"
                  + (f" and the newest {per_species} of each species." if per_species > 0 else "."))
-    return {"src": f"/clips/{quote(rel)}", "kept": kept, "rules": rules}
+    name = "No animal" if visit["label"] == "None" else visit["label"] or "Visit"
+    stamp = datetime.fromisoformat(visit["captured_at"]).strftime("%Y-%m-%d %H%M%S")
+    filename = re.sub(r"[^\w-]+", "-", f"{name} {stamp}") + ".mp4"  # the admin's Download video button
+    return {"src": f"/clips/{quote(rel)}", "filename": filename, "kept": kept, "rules": rules}
 
 
 def species_filters(request: Request) -> dict:

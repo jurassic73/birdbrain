@@ -41,6 +41,16 @@ def test_the_visit_page_offers_the_clip_and_the_file_plays(client, clip_visit):
     assert part.status_code == 206 and part.content == VIDEO[:10]
 
 
+def test_only_the_admin_gets_the_download_video_button(client, clip_visit, locked):
+    vid, rel = clip_visit(species="Steller's Jay")
+    assert "clip-download" not in client.get(f"/visit/{vid}").text  # a visitor
+    client.post("/login", data={"password": "s3cret!"})
+    page = client.get(f"/visit/{vid}").text
+    link = re.search(r'<a [^>]*id="clip-download"[^>]*>', page).group(0)
+    assert f'href="/clips/{rel}"' in link
+    assert re.search(r'download="Steller-s-Jay-\d{4}-\d\d-\d\d-\d{6}\.mp4"', link)
+
+
 def test_the_star_stays_on_top_of_the_clip_playing_in_place(client, clip_visit):
     # The in-place clip covers the photo (z-index 3) and its magnifier takes the star's corner: while it shows, the
     # star and its pill sit above it, left of the magnifier, so a clip can be starred without stopping it.
@@ -59,7 +69,7 @@ def test_the_star_stays_on_top_of_the_clip_playing_in_place(client, clip_visit):
 
 def test_a_visit_without_a_clip_shows_no_player(client, stored_visit):
     page = client.get(f"/visit/{stored_visit()}").text
-    assert "clip-play" not in page and "clip.js" not in page and clips.NOT_CAPTURED not in page
+    assert "clip-play" not in page and "clip-download" not in page and "clip.js" not in page and clips.NOT_CAPTURED not in page
 
 
 def test_a_visit_whose_clip_was_dropped_says_the_video_was_not_captured(client, conn, stored_visit, monkeypatch):
